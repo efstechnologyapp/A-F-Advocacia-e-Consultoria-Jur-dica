@@ -1,10 +1,37 @@
-// Funcionamento sem internet: guarda os arquivos do app; servidor, login e fontes vão direto à rede.
-const CACHE = 'amorim-firmo-v1.34.3';
-const ARQUIVOS = ['./', 'index.html', 'app.js', 'config.js', 'manifest.json', 'brasao.png', 'brasao-claro.png', 'icon-192.png', 'icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
-  // rede primeiro, sempre conferindo com o servidor (sem esperar o cache de 10 min do GitHub Pages), cache se estiver sem internet
-  e.respondWith(fetch(new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
+const CACHE_NAME = 'nutritrack-v255';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+
+// Instalação: busca os arquivos direto no servidor (cache: 'reload'), nunca no cache HTTP do navegador.
+// Sem isso, no celular a versão nova do service worker podia guardar o index.html ANTIGO que ainda estava no
+// cache do navegador, e o app ficava preso na versão anterior mesmo fechando e abrindo de novo.
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE_NAME)
+    .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return; // nunca guardar em cache chamadas ao backend (Apps Script) ou a outros domínios — sempre buscar da rede
+  // A página do app (index.html): primeiro a rede, pra sempre abrir a versão mais nova quando há internet;
+  // sem internet, usa a cópia guardada.
+  const ehPagina = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+  if (ehPagina) {
+    event.respondWith(fetch(new Request(event.request.url, { cache: 'no-cache' })).then((response) => {
+      if (response.ok) { const copy = response.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)); }
+      return response;
+    }).catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html').then((idx) => idx || caches.match('./')))));
+    return;
+  }
+  // Demais arquivos (ícones, manifest): cache primeiro.
+  event.respondWith(caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+    const copy = response.clone();
+    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+    return response;
+  }).catch(() => caches.match('./'))));
 });
