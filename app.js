@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.38.0';
+const APP_VERSAO = '1.39.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.39.0', data: '30/11/2026', itens: ['Fonte da informação: quando vigência, valor ou repactuação vêm da planilha de controle ou do cadastro, e não de documento juntado, aparece ao lado, em letra pequena, “(fonte: planilha — juntar …)” com o documento que falta.', 'Divergência: quando a planilha/cadastro diz uma coisa e o documento juntado diz outra, aparece “⚠ a informação da planilha diverge do documento juntado: …”, com a cláusula e a página.', 'Vigência: a IA identifica o marco que o contrato estipula para o início (assinatura, publicação, ordem de serviço ou data fixa), usa a data da última assinatura digital (não a do fecho) e, sem o documento que comprova o marco, aponta-o como pendente de juntada. Vale a cláusula do contrato, não a do termo de referência.', 'Status, vencidos e quadros do relatório passam a usar a vigência atual; achados da IA que a planilha desmente vêm com aviso; repactuação “pedida” também considera a planilha.', 'Correções conferidas nos PDFs da GT: GT-011, Jetibá (10), Câmara de VV, SEMSU, SEMDEST, SEMMA e FMASVV 154 e 163/2026.'] },
   { numero: '1.38.0', data: '30/11/2026', itens: ['Análise da IA em andamento visível para todo o escritório: selo no canto da tela com quem está rodando, empresa, contrato atual, progresso e tempo restante; no Relatório de auditoria, a mesma barra de progresso.', 'Trava por tarefa e empresa: enquanto uma análise roda, “Analisar” fica bloqueado para os outros (sem análise em dobro). Sem sinal por 10 minutos, a trava se solta e quem clicar em “Analisar” retoma de onde parou.', 'Por login, não por aparelho: quem começou no computador acompanha e pode parar pelo celular, e depois continuar do celular; ao terminar, todos recebem o aviso e os dados se atualizam.'] },
   { numero: '1.37.0', data: '30/11/2026', itens: ['Juntar documentos: pergunta se os arquivos são de contratos específicos ou gerais (valem para vários contratos). Para os gerais, escolha a abrangência — a IA identifica pelo conteúdo, todos os contratos da empresa, um estado ou alguns tomadores — e, se quiser, outras empresas do escritório.', 'Nova tela “Contratos vinculados”: mostra, por empresa › estado › tomador, os contratos que ficam ligados ao documento e o motivo de cada um; dá para marcar/desmarcar. Na aba Documentos, “Ver / alterar vinculados” reabre a tela.', 'Aba Documentos: nova coluna “Juntado por”, antes da data e hora da juntada.'] },
   { numero: '1.36.0', data: '30/11/2026', itens: ['Tabela com vários contratos (ex.: “Planilha de Repactuação”): a IA reconhece a tabela e lê cada linha; o documento vira documento comum (aparece em “Arquivos no Drive” de cada contrato da tabela) e nunca cria contrato falso. A conferência “Tabela de contratos × app” liga cada linha ao contrato e lança o valor repactuado, os retroativos, as notas fiscais e o pagamento (pago / em aberto).', 'Contrato: quadro dos retroativos com nota fiscal e situação do pagamento; o card “Reajuste / repactuação” usa também a planilha de controle (CCT concedida, instrumento, data e próxima data-base).', 'Relatório de auditoria: seção “Retroativos de repactuação: pagos e em aberto” e cobrança dos valores em aberto no plano de ação.'] },
@@ -526,7 +527,7 @@ const SCHEMAS = {
       F('responsavel', 'Responsável interno', 'text'),
       F('aditivos', 'Aditivos/alterações', 'long'),
       F('documentos', 'Documentos recebidos?', 'text'),
-      F('status', 'Status', 'text', { list: 1 }),
+      F('status', 'Status', 'text', { list: 1, cel: (v, r) => esc(AuditCons.situacao(r)) + AuditCons.fonteHtml(AuditCons.vig(r)) }),
       // planilha de controle (não entram no índice de completude)
       F('ambito', 'Âmbito (Estado/Prefeitura/Federal)', 'text', { extra: 1 }),
       F('vigTotalIni', 'Vigência total – início', 'date', { extra: 1 }),
@@ -1342,6 +1343,7 @@ const App = {
     App.shell(); App._nav = 0; window.onhashchange = () => { App._nav++; App.render(); }; App.render();
     App.checkPendentes();
     Tarefa.iniciar();
+    setTimeout(() => AuditCons.aplicarCorrecoes().catch(() => {}), 4000);
     Escritorio.check().then(() => {
       const pend = ls.get('escPend'); if (pend && Session.isDev) { ls.del('escPend'); if (pend.error) UI.toast('Conexão cancelada.', 'warn'); else return Escritorio.receber(pend.code, pend.state); }
       App.render(true);
@@ -2720,7 +2722,7 @@ const Consult = {
     const mini = (titulo, coll, list, cols) => `<h4 class="sec">${titulo} <span class="count">${list.length}</span></h4>${list.length ? `<div data-mxw><div class="table-wrap"><table class="mini"><thead><tr>${cols.map(k => `<th>${esc(SCHEMAS[coll].fields.find(f => f.k === k).label.replace(/ \(R\$\)/, ''))}</th>`).join('')}</tr></thead><tbody>${mxItens(list.map(r => `<tr data-rel="${coll}:${r.id}">${cols.map(k => `<td>${UI.cell(SCHEMAS[coll].fields.find(f => f.k === k), r[k])}</td>`).join('')}</tr>`), 30)}</tbody></table></div>${mxBtn(list.length, 30, 'registro(s)')}</div>` : '<p class="muted small">Nenhum registro.</p>'}`;
     const m = UI.modal({
       title: `${c.codigo} · ${c.unidade || c.grupo || ''}`, sub: esc(c.tomador || ''), wide: true,
-      body: `<div class="kpis xs ac-kp">${AuditCons.vigKpi(c)}${AuditCons.reajKpi(c)}${kpi('Valor mensal', num(c.valorMensal) !== null ? fmtMoneyShort(c.valorMensal) : '—', num(c.valorMensal) === null ? 'não identificado' : '')}${(pa => kpi('Postos contratados', postos || pa || '—', custoPrev ? 'custo previsto ' + fmtMoneyShort(custoPrev) : !postos && pa ? 'segundo o contrato (IA)' : ''))((c.auditoria?.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0))}${kpi('Completude do cadastro', fmtPct(compl), filled + ' de ' + SCHEMAS.contratos.fields.length + ' campos', compl < .6 ? 'warn' : '')}</div>${AuditCons.barraHtml(c)}
+      body: `<div class="kpis xs ac-kp">${AuditCons.vigKpi(c)}${AuditCons.reajKpi(c)}${(X => kpi('Valor mensal', X.v !== null ? fmtMoneyShort(X.v) : '—', X.v === null ? 'não identificado' : '').replace(/<\/div>\s*$/, AuditCons.fonteHtml(X) + '</div>'))(AuditCons.valor(c))}${(pa => kpi('Postos contratados', postos || pa || '—', custoPrev ? 'custo previsto ' + fmtMoneyShort(custoPrev) : !postos && pa ? 'segundo o contrato (IA)' : ''))((c.auditoria?.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0))}${kpi('Completude do cadastro', fmtPct(compl), filled + ' de ' + SCHEMAS.contratos.fields.length + ' campos', compl < .6 ? 'warn' : '')}</div>${AuditCons.barraHtml(c)}
       ${Consult.arquivosHtml(e, c, dc)}
       ${Consult.controleHtml(c)}
       <div class="detail-grid">${SCHEMAS.contratos.fields.filter(f => !['codigo'].includes(f.k)).map(f => `<div class="${f.type === 'long' ? 'full' : ''}"><span class="lbl">${esc(f.label)}</span>${f.type === 'long' && c[f.k] && !isGap(c[f.k]) ? esc(c[f.k]) : UI.cell(f, c[f.k])}</div>`).join('')}</div>
@@ -3126,7 +3128,7 @@ const Report = {
       ${ins.length ? `<h3>Leitura do período</h3><ul>${ins.map(i => `<li>${Consult.insHtml(i)}</li>`).join('')}</ul>` : ''}</section>`);
     }
     if (o.secs.has('carteira')) sec.push(`<section>${H('Carteira de contratos')}<p>${S.cs.length} contrato(s) cadastrados; ${S.at.length} vigentes; ${S.cs.filter(semVigencia).length} sem data de término identificada; ${S.expir.length} com vigência expirada sem registro de prorrogação.</p>
-      ${tbl(['ID', 'Tomador / unidade', 'Nº', 'Início', 'Término', 'Valor mensal', 'Status'], S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [esc(c.codigo), `${v(tomadorBase(c))}<br><small>${v(c.unidade || c.grupo)}</small>`, v(c.numero), v(fmtDate(c.inicio)), v(fmtDate(c.fim)), num(c.valorMensal) !== null ? esc(fmtMoney(c.valorMensal)) : v(c.valorMensal), v(c.status)]), 'small')}</section>`);
+      ${tbl(['ID', 'Tomador / unidade', 'Nº', 'Início', 'Término', 'Valor mensal', 'Status'], S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [esc(c.codigo), `${v(tomadorBase(c))}<br><small>${v(c.unidade || c.grupo)}</small>`, v(c.numero), ...(V => [v(fmtDate(V.ini)), v(fmtDate(V.fim)) + AuditCons.fonteHtml(V)])(AuditCons.vig(c)), (X => X.v !== null ? esc(fmtMoney(X.v)) + AuditCons.fonteHtml(X) : v(c.valorMensal))(AuditCons.valor(c)), v(AuditCons.situacao(c))]), 'small')}<p class="r-muted">Entre parênteses, a fonte da informação quando ela não vem de documento juntado (planilha de controle ou cadastro); ⚠ indica que a planilha/cadastro diverge do documento juntado.</p></section>`);
     if (o.secs.has('controle')) sec.push(...Controle.relatorio(S.cs, H, tbl, AuditCons.ctCols));
     if (o.secs.has('indicadores')) {
       const T = I.map(i => ['inss', 'fgts', 'iss', 'federais', 'outrosTributos'].reduce((s, k) => s + (num(i[k]) || 0), 0));
@@ -3147,7 +3149,7 @@ const Report = {
       const ord = a => ({ 'critico': 0, 'alto': 1, 'medio': 2, 'baixo': 3 })[norm(a.risco)] ?? 4;
       const list = S.ach.slice().sort((a, b) => ord(a) - ord(b));
       sec.push(`<section>${H('Achados e plano de ação')}<p>${S.ach.length} achado(s) registrados, ${S.achAbertos.length} em aberto.</p>
-      ${list.length ? tbl(['ID', 'Contrato', 'Órgão / unidade', 'Área', 'Achado', 'Risco', 'Recomendação', 'Prazo', 'Status'], list.slice(0, 150).map(a => [v(a.codigo), ...ct(a.contrato), v(a.area), v(a.achado), `<span class="r-risk ${norm(a.risco).replace(/\W/g, '')}">${v(a.risco)}</span>`, v(a.recomendacao), v(fmtDate(a.prazo)), v(a.status)]), 'small') + AuditCons.legHtml() : ''}</section>`);
+      ${list.length ? tbl(['ID', 'Contrato', 'Órgão / unidade', 'Área', 'Achado', 'Risco', 'Recomendação', 'Prazo', 'Status'], list.slice(0, 150).map(a => [v(a.codigo), ...ct(a.contrato), v(a.area), v(a.achado) + AuditCons.achadoNota(porCod[a.contrato], a.achado), `<span class="r-risk ${norm(a.risco).replace(/\W/g, '')}">${v(a.risco)}</span>`, v(a.recomendacao), v(fmtDate(a.prazo)), v(a.status)]), 'small') + AuditCons.legHtml() : ''}</section>`);
     }
     if (o.secs.has('documentos')) {
       const docs = empRecs('documentos', e.id).filter(d => !o.grupo || cods.has(d.contrato)), ads = empRecs('aditivos', e.id).filter(d => !o.grupo || cods.has(d.contrato));
@@ -3320,7 +3322,7 @@ const Report = {
   h2 span{color:#b08a4e;margin-right:2mm}h3{font-size:10.5pt;color:#14203a;margin:5mm 0 2mm}section{page-break-inside:auto}
   .r-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin:3mm 0 5mm}.r-kpis div{border:1px solid #e7e0d2;border-left:3px solid #b08a4e;padding:3mm 4mm;border-radius:2mm}.r-kpis b{display:block;font:400 16pt Georgia,serif;color:#14203a}.r-kpis span{color:#6b6f7b;font-size:8.5pt}
   .r-t{width:100%;border-collapse:collapse;margin:2mm 0 4mm}.r-t th{background:#14203a;color:#fff;font-weight:600;text-align:left;padding:1.6mm 2mm;font-size:8pt}.r-t td{border-bottom:1px solid #ece6da;padding:1.5mm 2mm;vertical-align:top}.r-t.small{font-size:7.8pt}.r-t.num td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.r-t tr{page-break-inside:avoid}
-  .r-gap{color:#9a6b1e}.r-muted{color:#6b6f7b;font-style:italic}.r-risk.alto,.r-risk.critico{color:#b4233c;font-weight:700}.r-risk.medio{color:#a86a12;font-weight:600}
+  .fonte{display:block;font-size:7.5pt;color:#8a8f99;font-style:italic;line-height:1.25;margin-top:1px}.diverge{display:block;font-size:7.5pt;color:#b4233c;line-height:1.25;margin-top:1px}.r-gap{color:#9a6b1e}.r-muted{color:#6b6f7b;font-style:italic}.r-risk.alto,.r-risk.critico{color:#b4233c;font-weight:700}.r-risk.medio{color:#a86a12;font-weight:600}
   figure{margin:3mm 0 6mm;page-break-inside:avoid}figcaption{font-weight:600;color:#14203a;margin-bottom:1mm}svg{width:100%;height:auto}.grid{stroke:#eee9df}.axis0{stroke:#b9b3a6}.tick{font:9px Arial,sans-serif;fill:#6b6f7b}.xhair,.hit{display:none}
   .legend{display:flex;gap:4mm;flex-wrap:wrap;font-size:8pt;color:#4a4f5c;margin-bottom:1mm}.legend i{display:inline-block;width:3mm;height:3mm;border-radius:1mm;margin-right:1.2mm;vertical-align:-.3mm}
   .r-parecer{border-left:3px solid #b08a4e;padding:2mm 5mm;background:#faf7f0}
@@ -7246,10 +7248,72 @@ const AuditCons = {
   sn: v => { const t = String(v || '').trim(); return /^sim/i.test(t) ? 'sim' : /^n[ãa]o\b(?! ident)/i.test(t) && !/identific/i.test(t) ? 'nao' : 'ni'; },
   pillSN: v => { const k = AuditCons.sn(v); return `<span class="ac-sn ${k}">${k === 'sim' ? 'Sim' : k === 'nao' ? 'Não' : 'Não identificado'}</span>`; },
   t: x => x === null || x === undefined || x === '' ? AuditCons.NI : String(x),
-  vig: c => { const a = c.auditoria || {}; return { ini: (isISO(a.vigencia?.inicio) ? a.vigencia.inicio : '') || c.inicio, fim: (isISO(a.vigencia?.fim) ? a.vigencia.fim : '') || c.fim, prorr: a.vigencia?.prorrogavel, det: a.vigencia?.prorrogacoes, ref: a.vigencia?.ref }; },
+  /** marco do início da vigência que o contrato estipula e se está comprovado nos arquivos */
+  marco(c) {
+    const vg = c.auditoria?.vigencia || {}, t = norm([vg.marco, vg.marcoRef, vg.marcoDocumento].join(' ')), docs = DocComum.doContrato(c).map(d => norm((d.tipo || '') + ' ' + (d.arquivo || ''))).join(' | ');
+    const k = /publica/.test(t) ? 'publicacao' : /ordem de servi/.test(t) ? 'os' : /data fixa/.test(t) ? 'data' : /assinatura/.test(t) ? 'assinatura' : '';
+    const doc = vg.marcoDocumento && !/^n[aã]o identificad/i.test(vg.marcoDocumento) ? vg.marcoDocumento : k === 'publicacao' ? 'Extrato de publicação do contrato' : k === 'os' ? 'Ordem de Serviço' : '';
+    const comp = AuditCons.sn(vg.marcoComprovado) === 'sim' || (k === 'publicacao' && /extrato|publicac/.test(docs)) || (k === 'os' && /ordem de servi/.test(docs)) || k === 'data';
+    return { k, doc, comp, ref: vg.marcoRef || '', rot: { publicacao: 'publicação', os: 'ordem de serviço', data: 'data fixa', assinatura: 'assinatura' }[k] || '' };
+  },
+  /** vigência ATUAL: a planilha/cadastro manda (dado vivo); o documento comprova. Sem documento hábil, vem com a fonte;
+   *  quando o documento juntado diz outra coisa, vem a divergência. { ini, fim, fonte, nota, diverge, pend, marco } */
+  vig(c) {
+    const a = c.auditoria || {}, vg = a.vigencia || {}, dI = isISO(vg.inicio) ? vg.inicio : '', dF = isISO(vg.fim) ? vg.fim : '', M = AuditCons.marco(c);
+    const plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', low = t => String(t || '').charAt(0).toLowerCase() + String(t || '').slice(1);
+    const V = { prorr: vg.prorrogavel, det: vg.prorrogacoes, ref: vg.ref, marco: M, nota: '', diverge: null, pend: null, fonte: 'documento' };
+    const semDocMarco = M.k && !M.comp && M.doc && ['publicacao', 'os'].includes(M.k);
+    if (!isISO(c.fim) || (!plan && dF)) { // sem cadastro/planilha: o que o documento diz
+      Object.assign(V, { ini: dI || c.inicio, fim: dF || c.fim, fonte: dF ? 'documento' : 'cadastro' });
+      if (!dF && semDocMarco) V.pend = M.doc;
+      return V;
+    }
+    Object.assign(V, { ini: c.inicio, fim: c.fim, fonte: src });
+    const temDoc = DocComum.doContrato(c).some(d => !DocComum.ehComum(d) && d.link);
+    if (!dF) {
+      if (semDocMarco) { V.nota = `fonte: ${src} — juntar ${low(M.doc)}`; V.pend = M.doc; }
+      else if (plan) V.nota = temDoc ? (a.vigencia ? 'fonte: planilha — o documento juntado não informa a vigência' : 'fonte: planilha — documentos ainda não analisados') : 'fonte: planilha — contrato não juntado';
+      return V;
+    }
+    if (dF === c.fim && (!dI || dI === c.inicio)) { V.fonte = 'documento'; return V; }
+    if (c.fim > dF && (new Date(c.fim) - new Date(dF)) / 864e5 > 200) { V.nota = `fonte: ${src} — termo aditivo de prorrogação não juntado (o documento juntado vai até ${fmtDate(dF)})`; V.pend = 'Termo aditivo de prorrogação de prazo'; return V; }
+    if (semDocMarco) { V.nota = `fonte: ${src} — juntar ${low(M.doc)}`; V.pend = M.doc; return V; }
+    V.nota = `fonte: ${src}`; V.diverge = { o: 'vigência', ini: dI, fim: dF, ref: vg.ref || '' };
+    return V;
+  },
+  /** valor mensal ATUAL (cadastro/planilha) e, se o documento disser outro, de onde vem a diferença */
+  valor(c) {
+    const vl = c.auditoria?.valores || {}, m1 = num(c.valorMensal), m2 = num(vl.mensal), plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', X = { v: m1 ?? m2, fonte: m1 !== null ? src : 'documento', nota: '', diverge: null };
+    if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) X.fonte = 'documento'; return X; }
+    const rz = m1 / m2;
+    if (rz > 11.5 && rz < 12.5) { X.nota = `fonte: ${src}`; X.diverge = { o: 'valor mensal', v: m2, ref: 'a leitura da IA parece ter dividido o valor mensal por 12 — conferir na planilha de custos' }; return X; }
+    if (c.retro && Math.abs((num(c.retro.valorMensal) || 0) - m1) < 1) X.nota = `fonte: planilha e ${c.retro.arquivo || 'tabela de repactuação'} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo da repactuação`;
+    else if (m1 > m2) X.nota = `fonte: ${src} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo que alterou o valor`;
+    else { X.nota = `fonte: ${src}`; X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '' }; }
+    return X;
+  },
+  /** legenda discreta da fonte e da divergência */
+  fonteHtml(X) {
+    if (!X) return '';
+    const d = X.diverge, dt = d ? (d.o === 'vigência' ? `${d.ini ? fmtDate(d.ini) : '?'} a ${d.fim ? fmtDate(d.fim) : '?'}` : fmtMoney(d.v)) : '';
+    return `${X.nota ? `<small class="fonte">(${esc(X.nota)})</small>` : ''}${d ? `<small class="diverge">⚠ a informação da ${esc(X.fonte)} diverge do documento juntado: ${esc(d.o)} ${esc(dt)}${d.ref ? ` (${esc(String(d.ref).slice(0, 110))})` : ''}</small>` : ''}`;
+  },
+  /** achado da IA que a planilha desmente (ex.: "vigência encerrada sem aditivo", mas a planilha mostra prorrogado) */
+  achadoNota(c, txt) {
+    if (!c || !/vig[eê]ncia[^.]{0,60}(encerrad|vencid|expirad|termina)|sem (termo )?aditivo de prorroga|sem aditivos/i.test(txt || '')) return '';
+    const V = AuditCons.vig(c); if (!isISO(V.fim) || daysUntil(V.fim) < 0 || V.fonte === 'documento') return '';
+    return `<small class="diverge">⚠ a ${esc(V.fonte)} indica vigência até ${esc(fmtDate(V.fim))} — o achado considera só o documento juntado; ${V.pend ? 'juntar: ' + esc(String(V.pend).toLowerCase()) : 'conferir'}</small>`;
+  },
+  /** situação da vigência pela vigência atual (substitui o status escrito pela IA) */
+  situacao(c) {
+    if (/encerrad|rescindid|extint/i.test(c.status || '')) return c.status;
+    const V = AuditCons.vig(c); if (!isISO(V.fim)) return c.status || 'Vigência não identificada';
+    const d = daysUntil(V.fim);
+    return d < 0 ? (isISO(c.renovEnvio) ? 'Vencido – renovação solicitada' : 'Vencido – verificar renovação') : 'Vigente';
+  },
   /** término calculado quando o contrato só diz "X meses a contar de...": início (ou assinatura) + prazo − 1 dia */
   fimCalc(c) {
-    const vg = c.auditoria?.vigencia || {}, txt = [vg.fim, vg.inicio, vg.limite, vg.ref, vg.prorrogacoes, c.prazo].filter(Boolean).join(' ');
+    const vg = c.auditoria?.vigencia || {}, txt = [vg.marco, vg.fim, vg.inicio, vg.limite, vg.ref, vg.prorrogacoes, c.prazo].filter(Boolean).join(' ');
     const outroMarco = /ordem de servi|ordem de inicio|publica/.test(norm(txt));
     const dt = s => { s = String(s || ''); if (isISO(s)) return s; const m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
     const ini = (isISO(c.inicio) && c.inicio) || dt(vg.inicio) || (!outroMarco && dt(vg.assinatura));
@@ -7267,6 +7331,8 @@ const AuditCons = {
     const vg = c.auditoria?.vigencia || {}, V = AuditCons.vig(c), t = norm([vg.inicio, vg.fim, vg.ref, vg.limite, vg.prorrogacoes, c.prazo, c.status, c.auditoria?.resumo].filter(Boolean).join(' '));
     const docs = DocComum.doContrato(c).map(d => norm((d.tipo || '') + ' ' + (d.arquivo || ''))).join(' | ');
     const R = (doc, motivo, re) => ({ doc, motivo, juntado: !!(re && re.test(docs)) });
+    if (V.pend) { const re = /prorroga/i.test(V.pend) ? /aditivo|prorroga/ : /ordem de servi/i.test(V.pend) ? /ordem de servi/ : /publica|extrato/i.test(V.pend) ? /extrato|publica/ : null;
+      return R(V.pend, V.marco?.k && !/prorroga/i.test(V.pend) ? `A vigência conta da ${V.marco.rot}${V.marco.ref ? ' (' + V.marco.ref + ')' : ''}, e o documento que a comprova não está no sistema${V.fonte !== 'documento' ? '; a data usada vem da ' + V.fonte : ''}.` : `O documento juntado não cobre a vigência atual informada pela ${V.fonte}.`, re); }
     if (!isISO(V.fim)) {
       if (/ordem de servi/.test(t)) return R('Ordem de Serviço', 'A vigência conta da Ordem de Serviço, que não está no sistema.', /ordem de servi/);
       if (/ordem de inicio|inicio (dos|da execucao dos) servicos/.test(t)) return R('Ordem de início dos serviços', 'A vigência conta da ordem de início dos serviços, que não está no sistema.', /ordem de inicio/);
@@ -7290,7 +7356,14 @@ const AuditCons = {
   /** analisado com a versão antiga da IA (sem prazo em meses) e ainda sem término: entra de novo na fila */
   semFimAntigo: c => !isISO(c.fim) && c.auditoria && !c.auditoria.manual && !('prazoMeses' in (c.auditoria.vigencia || {})) && !/encerrad|rescindid|extint/i.test(c.status || ''),
   /** convenção coletiva lida pela auditoria: impacto estimado nos custos do contrato */
+  /** impacto da CCT; "pedida" também olha a planilha de controle (CCT do ano: enviada, protocolada, concedida…) */
   cct(c) {
+    const K = AuditCons._cct(c); if (!K || K.pedida === 'sim') return K;
+    const ano = +((String(K.dataBase || '').match(/20\d{2}/) || [])[0] || new Date().getFullYear()), cand = [ano, ano + 1].map(y => Controle.rp(c, y)).filter(Boolean);
+    const r = cand.find(x => /Enviado|Protocolado|Concedido|Ressalvado|Em an[aá]lise/i.test(x.situacao || ''));
+    return r ? { ...K, pedida: 'sim', pedidaFonte: `fonte: planilha — CCT ${r.ano}: ${String(r.situacao).toLowerCase()}${isISO(r.data) ? ' em ' + fmtDate(r.data) : ''}` } : K;
+  },
+  _cct(c) {
     // convenção juntada depois da última auditoria: estimativa preliminar na hora, até a auditoria refinar
     const dc = DocComum.doContrato(c).filter(d => d.cctInfo && d.cctInfo.ehCCT !== false && DocComum.ehCCT(d)).sort((a, b) => String(b.valePara?.em || b.cctInfo.lidoEm).localeCompare(String(a.valePara?.em || a.cctInfo.lidoEm)))[0];
     const xa = c.auditoria?.cct, aiNova = xa && xa.aplicavel !== undefined && (!dc || String(c.auditoria.em || '') >= String(dc.valePara?.em || dc.cctInfo.lidoEm || ''));
@@ -7346,6 +7419,9 @@ const AuditCons = {
     if (conc.length && out.houve !== 'Sim') {
       const u = conc[conc.length - 1]; out.houve = 'Sim';
       out.quando = `CCT ${u.ano}${u.instrumento ? ' — ' + u.instrumento : ''}${isISO(u.data) ? ', ' + fmtDate(u.data) : ''}`;
+      const ord = (String(u.instrumento || '').match(/(\d+)\s*[ºª°o]/) || [])[1], tipo = /apostil/i.test(u.instrumento || '') ? /apostil/ : /aditivo/;
+      const junt = DocComum.doContrato(c).some(d => tipo.test(norm((d.tipo || '') + ' ' + (d.arquivo || ''))) && (!ord || new RegExp('(^|\\D)' + ord + '\\s*[ºª°o]').test(d.arquivo || '')));
+      if (!junt) out.nota = `fonte: planilha — ${u.instrumento ? 'juntar o ' + u.instrumento : 'instrumento não juntado'}`;
       if (isISO(u.data) && (!out.ult || u.data > out.ult)) out.ult = u.data;
     }
     const MES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'], mi = MES.indexOf(norm(String(c.mesBase || '').split(/[\/,\s]/)[0]));
@@ -7360,7 +7436,7 @@ const AuditCons = {
   vigKpi(c) {
     const V = AuditCons.vig(c), d = isISO(V.fim) ? daysUntil(V.fim) : null, tom = d === null ? '' : d < 0 ? 'bad' : d <= 90 ? 'warn' : 'ok', P = AuditCons.docPend(c);
     return `<div class="kpi ac-k ac-vig ${tom}"><span class="kpi-l">${icon('calendar')} Vigência</span><div class="ac-datas"><div><small>Início</small><b>${V.ini ? fmtDate(V.ini) : '—'}</b></div><div><small>Término</small><b>${V.fim ? fmtDate(V.fim) : '—'}</b></div></div>
-      <span class="ac-dias">${d === null ? (P ? 'término depende de documento' : 'término não identificado') : d < 0 ? `vencido há ${-d} dias` : `${d} dias restantes`}</span>${P ? `<small class="ac-pend">${icon('alert')} <span>${P.juntado ? `<b>${esc(P.doc)}</b> já juntado — clique em “Analisar de novo”` : `Pendente de juntada: <b>${esc(P.doc)}</b>`}</span></small>` : ''}${V.prorr && !/identific/i.test(V.prorr) ? `<small>Prorrogável: <b>${esc(V.prorr)}</b></small>` : ''}</div>`;
+      <span class="ac-dias">${d === null ? (P ? 'término depende de documento' : 'término não identificado') : d < 0 ? `vencido há ${-d} dias` : `${d} dias restantes`}</span>${P ? `<small class="ac-pend">${icon('alert')} <span>${P.juntado ? `<b>${esc(P.doc)}</b> já juntado — clique em “Analisar de novo”` : `Pendente de juntada: <b>${esc(P.doc)}</b>`}</span></small>` : ''}${V.prorr && !/identific/i.test(V.prorr) ? `<small>Prorrogável: <b>${esc(V.prorr)}</b></small>` : ''}${V.marco?.k ? `<small class="muted">Início: a partir da ${esc(V.marco.rot)}${V.marco.ref ? ' (' + esc(V.marco.ref) + ')' : ''}</small>` : ''}${AuditCons.fonteHtml(V)}</div>`;
   },
   /** card único: reajuste / repactuação / revisão / reequilíbrio */
   reajKpi(c) {
@@ -7368,7 +7444,7 @@ const AuditCons = {
     const tom = R.preve !== 'Sim' ? '' : dp !== null && dp < 0 ? 'warn' : 'ok';
     return `<div class="kpi ac-k ac-rj ${tom}"><span class="kpi-l">${icon('chart')} Reajuste / repactuação / reequilíbrio</span>
       <div class="ac-row"><span>Previsto no contrato</span>${AuditCons.pillSN(R.preve)}</div>
-      <div class="ac-row"><span>Já houve</span>${AuditCons.pillSN(R.houve)}${R.quando ? `<small>${esc(String(R.quando).slice(0, 90))}</small>` : ''}</div>
+      <div class="ac-row"><span>Já houve</span>${AuditCons.pillSN(R.houve)}${R.quando ? `<small>${esc(String(R.quando).slice(0, 90))}</small>` : ''}</div>${R.nota ? `<small class="fonte">(${esc(R.nota)})</small>` : ''}
       ${R.preve === 'Sim' ? `<div class="ac-prox"><small>Próximo reajuste</small><b>${R.prox ? fmtDate(R.prox) : 'data não identificada'}</b>${dp !== null ? `<small class="${dp < 0 ? 't-warn' : ''}">${dp < 0 ? `prazo aberto há ${-dp} dias — pedir` : `em ${dp} dias`} · 12 meses do ${R.base}</small>` : ''}</div>` : ''}
       ${R.indice || R.dataBase ? `<small class="muted">${esc([R.indice, R.dataBase && 'data-base ' + R.dataBase].filter(Boolean).join(' · '))}</small>` : ''}${(K => K ? `<div class="ac-cct"><small>${esc(AuditCons.cctTxt(K))}</small>${K.imp !== null ? `<b>${K.imp >= 0 ? '+' : ''}${esc(fmtMoney(K.imp))}/mês${K.pct !== null ? ` (${K.pct.toFixed(1).replace('.', ',')}%)` : ''}</b>${K.prelim ? '<small class="muted">estimativa preliminar — a auditoria refina</small>' : ''}<small class="${K.pedida === 'sim' ? '' : 't-warn'}">${K.pedida === 'sim' ? 'repactuação já pedida' : 'repactuação pela CCT a pedir'}</small>` : '<small class="muted">impacto não calculado (falta a planilha de custos)</small>'}</div>` : '')(AuditCons.cct(c))}</div>`;
   },
@@ -7457,8 +7533,8 @@ const AuditCons = {
       ${lin('Órgão contratante', esc(t(id.orgao || c.tomador)) + (id.unidade ? ' — ' + esc(id.unidade) : ''))}
       ${lin('Objeto', esc(t(id.objeto || c.objeto)))}
       ${id.modalidade ? lin('Modalidade', esc(id.modalidade)) : ''}
-      ${lin('Vigência', `${V.ini ? fmtDate(V.ini) : AuditCons.NI} a ${V.fim ? fmtDate(V.fim) : AuditCons.NI}${V.prorr ? ' · prorrogável: ' + esc(V.prorr) : ''}${V.det ? ' · ' + esc(V.det) : ''}` + ref(a.vigencia) + ((P => P ? `<br><b class="r-gap">⚠ ${esc(P.motivo)} Documento pendente de juntada: ${esc(P.doc)}.</b>` : '')(AuditCons.docPend(c))))}
-      ${lin('Valor mensal / global', `${num(val.mensal) !== null ? esc(fmtMoney(val.mensal)) : AuditCons.NI} / ${num(val.global) !== null ? esc(fmtMoney(val.global)) : AuditCons.NI}${val.historico ? '<br><small>' + esc(val.historico) + '</small>' : ''}` + ref(val))}
+      ${lin('Vigência', `${V.ini ? fmtDate(V.ini) : AuditCons.NI} a ${V.fim ? fmtDate(V.fim) : AuditCons.NI}${V.prorr ? ' · prorrogável: ' + esc(V.prorr) : ''}${V.det ? ' · ' + esc(V.det) : ''}${V.marco?.k ? ' · início a partir da ' + esc(V.marco.rot) : ''}` + ref(a.vigencia) + AuditCons.fonteHtml(V) + ((P => P ? `<br><b class="r-gap">⚠ ${esc(P.motivo)} Documento pendente de juntada: ${esc(P.doc)}.</b>` : '')(AuditCons.docPend(c))))}
+      ${lin('Valor mensal / global', `${(X => X.v !== null ? esc(fmtMoney(X.v)) + AuditCons.fonteHtml(X) : AuditCons.NI)(AuditCons.valor(c))} / ${num(val.global) !== null ? esc(fmtMoney(val.global)) : AuditCons.NI}${val.historico ? '<br><small>' + esc(val.historico) + '</small>' : ''}` + ref(val))}
       ${lin('Postos de trabalho', (a.postos || []).length ? `<table class="${rel ? 'r-t small' : 'mini'}"><thead><tr><th>Função</th><th>Qtd.</th><th>Jornada</th><th>Local</th><th>Salário</th></tr></thead><tbody>${a.postos.map(p => `<tr><td>${esc(t(p.funcao))}</td><td>${esc(p.quantidade ?? '—')}</td><td>${esc(p.jornada || '—')}</td><td>${esc(p.local || '—')}</td><td>${num(p.salario) !== null ? esc(fmtMoney(p.salario)) : '—'}</td></tr>`).join('')}</tbody></table>` : `<i>${AuditCons.NI}</i>`)}
       ${lin('Custos', ['trabalhistas', 'previdenciarios', 'tributarios', 'administrativos'].map(k => `<b>${{ trabalhistas: 'Trabalhistas', previdenciarios: 'Previdenciários', tributarios: 'Tributários', administrativos: 'Administrativos' }[k]}:</b> ${esc(t(cu[k]))}`).join('<br>') + ref(cu))}
       ${bloco('Faturamento e pagamento', a.faturamento)}${bloco('Retenções e glosas', a.retencoesGlosas)}${bloco('Garantia', a.garantia)}${bloco('Penalidades', a.penalidades)}${bloco('Fiscalização', a.fiscalizacao)}${bloco('Rescisão', a.rescisao)}
@@ -7474,7 +7550,7 @@ const AuditCons = {
       <h4>Exigências documentais</h4>${lista(a.exigenciasDocumentais)}
       <h4>Conclusões da auditoria</h4>
       <p><b>Viabilidade econômico-financeira:</b> ${esc(t(a.viabilidade))}</p>
-      ${rs.length ? `<table class="${rel ? 'r-t small' : 'mini ac-rs'}"><thead><tr><th>Risco</th><th>Nível</th><th>Consequência</th><th>Providência</th><th>Setor</th></tr></thead><tbody>${rs.map(x => `<tr><td><b>${esc(x.tipo || '')}</b> ${esc(x.descricao || '')}${ref(x)}</td><td><span class="${rel ? 'r-risk' : 'ac-nv'} ${nv(x.nivel)}">${esc(x.nivel || '')}</span></td><td>${esc(x.consequencia || '')}</td><td>${esc(x.providencia || '')}</td><td>${esc(x.setor || '')}</td></tr>`).join('')}</tbody></table>` : `<p><i>Nenhum risco apontado.</i></p>`}
+      ${rs.length ? `<table class="${rel ? 'r-t small' : 'mini ac-rs'}"><thead><tr><th>Risco</th><th>Nível</th><th>Consequência</th><th>Providência</th><th>Setor</th></tr></thead><tbody>${rs.map(x => `<tr><td><b>${esc(x.tipo || '')}</b> ${esc(x.descricao || '')}${ref(x)}${AuditCons.achadoNota(c, x.descricao)}</td><td><span class="${rel ? 'r-risk' : 'ac-nv'} ${nv(x.nivel)}">${esc(x.nivel || '')}</span></td><td>${esc(x.consequencia || '')}</td><td>${esc(x.providencia || '')}</td><td>${esc(x.setor || '')}</td></tr>`).join('')}</tbody></table>` : `<p><i>Nenhum risco apontado.</i></p>`}
       <h4>Oportunidades de repactuação ou recuperação de valores</h4>${(a.oportunidades || []).length ? `<ul>${a.oportunidades.map(o => `<li>${esc(o.descricao || '')}${o.fundamento ? ' — ' + esc(o.fundamento) : ''}${ref(o)}</li>`).join('')}</ul>` : '<p><i>Nenhuma identificada com os documentos disponíveis.</i></p>'}
       <h4>Acompanhamento preventivo</h4>${lista(a.acompanhamento)}
       <h4>Documentos analisados</h4>${lista(a.documentosAnalisados || a.arquivos)}
@@ -7578,7 +7654,7 @@ const AuditCons = {
     const a = c.auditoria || {}, V = AuditCons.vig(c), val = a.valores || {}, n = AuditCons.riscos(c);
     const postos = (a.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0);
     const sn = k => `${AuditCons.t(a[k]?.preve)} / ${AuditCons.t(a[k]?.houve)}`;
-    return { c, a, V, R: AuditCons.reaj(c), P: AuditCons.docPend(c), mensal: num(val.mensal) ?? num(c.valorMensal), global: num(val.global) ?? num(c.valorAnual), postos: postos || null, n, sn,
+    return { c, a, V, R: AuditCons.reaj(c), P: AuditCons.docPend(c), X: AuditCons.valor(c), mensal: AuditCons.valor(c).v, global: num(c.valorAnual) ?? num(val.global), postos: postos || null, n, sn,
       orgao: a.identificacao?.orgao || tomadorBase(c), unidade: a.identificacao?.unidade || c.unidade || '', numero: a.identificacao?.numeroContrato || c.numero || '' };
   },
   planilha(e, cs) {
@@ -7608,7 +7684,7 @@ const AuditCons = {
   relatorio(e, cs, H, tbl, grupo) {
     const L = cs.map(AuditCons.linha), feitos = L.filter(l => l.c.auditoria), soma = k => L.reduce((s, l) => s + (l[k] || 0), 0);
     const crit = L.filter(l => l.a.alerta || l.n.Alto || (isISO(l.V.fim) && daysUntil(l.V.fim) <= 90));
-    const prov = []; L.forEach(l => (l.a.riscos || []).filter(r => /^alto/i.test(r.nivel || '')).forEach(r => prov.push([...AuditCons.ctCols(l.c), esc(r.descricao || ''), esc(r.providencia || ''), esc(r.setor || '')])));
+    const prov = []; L.forEach(l => (l.a.riscos || []).filter(r => /^alto/i.test(r.nivel || '')).forEach(r => prov.push([...AuditCons.ctCols(l.c), esc(r.descricao || '') + AuditCons.achadoNota(l.c, r.descricao), esc(r.providencia || ''), esc(r.setor || '')])));
     const ops = []; L.forEach(l => (l.a.oportunidades || []).forEach(o => ops.push([...AuditCons.ctCols(l.c), esc(o.descricao || ''), esc(o.fundamento || '')])));
     const venc = L.filter(l => isISO(l.V.fim) && daysUntil(l.V.fim) < 0).length, v90 = L.filter(l => isISO(l.V.fim) && daysUntil(l.V.fim) >= 0 && daysUntil(l.V.fim) <= 90).length;
     const out = [];
@@ -7625,7 +7701,7 @@ const AuditCons = {
     if (KK.length) { const tot = KK.reduce((s, x) => s + (x.K.imp || 0), 0), aPed = KK.filter(x => x.K.pedida !== 'sim' && x.K.imp > 0);
       out.push(`<section>${H('Impacto da convenção coletiva (CCT) nos custos')}
       <p>${KK.length} contrato(s) com convenção coletiva entre os documentos analisados. Impacto mensal estimado: <b>${esc(fmtMoney(tot))}</b>${aPed.length ? `; <b>${aPed.length}</b> contrato(s) com repactuação ainda não pedida, somando <b>${esc(fmtMoney(aPed.reduce((s, x) => s + x.K.imp, 0)))}/mês</b>` : ''}. Estimativa da IA: pisos e benefícios da CCT aplicados à planilha de custos de cada contrato, mantidos os demais percentuais.</p>
-      ${tbl(['Contrato', 'Órgão / unidade', 'CCT', 'Custo mensal (planilha)', 'Estimado com a CCT', 'Impacto mensal', 'Repactuação pedida?'], KK.map(({ l, K }) => [...AuditCons.ctCols(l.c), esc(AuditCons.cctTxt(K)), K.atual !== null ? `<span class="nw">${esc(fmtMoney(K.atual))}</span>` : '—', K.est !== null ? `<span class="nw">${esc(fmtMoney(K.est))}</span>` : '—', K.imp !== null ? `<span class="nw"><b>${esc(fmtMoney(K.imp))}</b></span>${K.pct !== null ? '<br><small>' + K.pct.toFixed(1).replace('.', ',') + '%</small>' : ''}${K.prelim ? '<br><small class="r-gap">preliminar</small>' : ''}` : '<i class="r-gap">não calculado</i>', esc(AuditCons.t(K.x.repactuacaoPedida))]), 'small')}</section>`); }
+      ${tbl(['Contrato', 'Órgão / unidade', 'CCT', 'Custo mensal (planilha)', 'Estimado com a CCT', 'Impacto mensal', 'Repactuação pedida?'], KK.map(({ l, K }) => [...AuditCons.ctCols(l.c), esc(AuditCons.cctTxt(K)), K.atual !== null ? `<span class="nw">${esc(fmtMoney(K.atual))}</span>` : '—', K.est !== null ? `<span class="nw">${esc(fmtMoney(K.est))}</span>` : '—', K.imp !== null ? `<span class="nw"><b>${esc(fmtMoney(K.imp))}</b></span>${K.pct !== null ? '<br><small>' + K.pct.toFixed(1).replace('.', ',') + '%</small>' : ''}${K.prelim ? '<br><small class="r-gap">preliminar</small>' : ''}` : '<i class="r-gap">não calculado</i>', K.pedidaFonte ? `Sim<small class="fonte">(${esc(K.pedidaFonte)})</small>` : esc(AuditCons.t(K.x.repactuacaoPedida))]), 'small')}</section>`); }
     // documentos pendentes de juntada (lista pronta para pedir à empresa)
     const pend = L.map(l => ({ l, P: l.P && !l.P.juntado ? l.P : null, outros: (l.a.documentosFaltantes || []).filter(Boolean) })).filter(x => x.P || x.outros.length);
     const porDoc = {}; pend.forEach(x => x.P && (porDoc[x.P.doc] = porDoc[x.P.doc] || []).push(x.l.c.codigo));
@@ -7633,7 +7709,7 @@ const AuditCons = {
       <p>Documentos que não estão no sistema e são necessários para concluir a auditoria — em especial, para fixar o início e o término da vigência. Recomenda-se solicitá-los à empresa.</p>
       ${Object.keys(porDoc).length ? `<h3>Para fixar a vigência</h3><ul>${Object.entries(porDoc).map(([d, cs]) => `<li><b>${esc(d)}</b> — ${cs.length} contrato(s): ${esc(cs.join(', '))}</li>`).join('')}</ul>` : ''}
       ${tbl(['Contrato', 'Órgão / unidade', 'Vigência — documento pendente', 'Outros documentos apontados pela auditoria'], pend.map(x => [...AuditCons.ctCols(x.l.c), x.P ? `<b>${esc(x.P.doc)}</b><br><small>${esc(x.P.motivo)}</small>` : '—', x.outros.length ? x.outros.map(esc).join('<br>') : '—']), 'small')}</section>`);
-    out.push(`<section>${H('Quadro comparativo dos contratos')}${tbl(['Contrato', 'Órgão / unidade', 'Vigência', 'Mensal', 'Global', 'Postos', 'Reajuste / repactuação / revisão / reequilíbrio', 'Riscos A/M/B'], L.map(l => [...AuditCons.ctCols(l.c), `${l.V.ini ? esc(fmtDate(l.V.ini)) : '—'}<br>${l.V.fim ? esc(fmtDate(l.V.fim)) : '—'}${l.P ? `<br><small class="r-gap">pendente: ${esc(l.P.doc)}</small>` : ''}`, l.mensal !== null ? `<span class="nw">${esc(fmtMoney(l.mensal))}</span>` : '—', l.global !== null ? `<span class="nw">${esc(fmtMoney(l.global))}</span>` : '—', l.postos ? fmtNum(l.postos) : '—', `<small>Previsto: <b>${esc(l.R.preve)}</b><br>Já houve: <b>${esc(l.R.houve)}</b>${l.R.quando ? ' (' + esc(String(l.R.quando).slice(0, 60)) + ')' : ''}${l.R.prox ? `<br>Próximo: <b>${esc(fmtDate(l.R.prox))}</b>` : ''}</small>`, l.c.auditoria ? `${l.n.Alto}/${l.n.Médio}/${l.n.Baixo}${l.a.alerta ? '<br><b class="r-gap">⚠ docs inconsistentes</b>' : ''}` : '<i class="r-gap">sem análise</i>']), 'small cmp')}<p class="r-muted">Reajuste, repactuação, revisão e reequilíbrio são tratados como um só tema: se o contrato prevê, se já houve e quando é o próximo. Riscos A/M/B: quantidade de riscos alto / médio / baixo apontados na ficha.</p>${AuditCons.legHtml()}</section>`);
+    out.push(`<section>${H('Quadro comparativo dos contratos')}${tbl(['Contrato', 'Órgão / unidade', 'Vigência', 'Mensal', 'Global', 'Postos', 'Reajuste / repactuação / revisão / reequilíbrio', 'Riscos A/M/B'], L.map(l => [...AuditCons.ctCols(l.c), `${l.V.ini ? esc(fmtDate(l.V.ini)) : '—'}<br>${l.V.fim ? esc(fmtDate(l.V.fim)) : '—'}${AuditCons.fonteHtml(l.V)}${l.P && !l.V.nota ? `<br><small class="r-gap">pendente: ${esc(l.P.doc)}</small>` : ''}`, l.mensal !== null ? `<span class="nw">${esc(fmtMoney(l.mensal))}</span>${AuditCons.fonteHtml(l.X)}` : '—', l.global !== null ? `<span class="nw">${esc(fmtMoney(l.global))}</span>` : '—', l.postos ? fmtNum(l.postos) : '—', `<small>Previsto: <b>${esc(l.R.preve)}</b><br>Já houve: <b>${esc(l.R.houve)}</b>${l.R.quando ? ' (' + esc(String(l.R.quando).slice(0, 60)) + ')' : ''}${l.R.nota ? `<span class="fonte">(${esc(l.R.nota)})</span>` : ''}${l.R.prox ? `<br>Próximo: <b>${esc(fmtDate(l.R.prox))}</b>` : ''}</small>`, l.c.auditoria ? `${l.n.Alto}/${l.n.Médio}/${l.n.Baixo}${l.a.alerta ? '<br><b class="r-gap">⚠ docs inconsistentes</b>' : ''}` : '<i class="r-gap">sem análise</i>']), 'small cmp')}<p class="r-muted">Reajuste, repactuação, revisão e reequilíbrio são tratados como um só tema: se o contrato prevê, se já houve e quando é o próximo. Riscos A/M/B: quantidade de riscos alto / médio / baixo apontados na ficha.</p>${AuditCons.legHtml()}</section>`);
     out.push(`<section>${H('Fichas individuais dos contratos')}${feitos.length ? AuditCons.legHtml() +  feitos.map(l => `<div class="r-ficha"><h3>${esc(l.c.codigo)} — ${esc(l.orgao)}${l.unidade ? ' · ' + esc(l.unidade) : ''}</h3>${AuditCons.fichaHtml(l.c, true)}</div>`).join('') : '<p>Nenhum contrato analisado ainda. Use “Auditoria consultiva (IA)” no painel da empresa.</p>'}</section>`);
     return out.join('');
   }
@@ -7700,6 +7776,35 @@ const Tarefa = {
     }
     $$('[data-tfpar]').forEach(b => b.onclick = () => { b.disabled = true; Tarefa.pedirParar(b.dataset.tfpar); });
   }
+};
+
+/* =====================================================================
+   CORREÇÕES CONFERIDAS NOS PDFs (30/11/2026, GT): marco do início da vigência
+   que cada contrato estipula e as datas certas. Aplica uma vez (idempotente):
+   só mexe onde o marco ainda não foi registrado.
+   ===================================================================== */
+AuditCons.CORRECOES = [
+  // [codigo, marco, cláusula, última assinatura, comprovado, documento do marco, início, fim, cadastro {inicio, fim}]
+  ['GT-011', 'assinatura', 'Cl. 2.1, p. 2 — contado da assinatura (carimbo digital da contratada: 28/04/2026)', '2026-04-28', 'Sim', '', '2026-04-28', '2027-04-27'],
+  ...[['GT-025', '2026-09-16'], ['GT-026', '2026-09-17'], ['GT-027', '2026-09-16'], ['GT-028', '2026-09-16'], ['GT-029', '2026-09-16'], ['GT-030', '2026-09-16'], ['GT-031', '2026-09-17'], ['GT-032', '2026-09-18'], ['GT-033', '2026-09-18'], ['GT-034', '2026-09-25']]
+    .map(([k, a]) => [k, 'publicação', 'Cl. 2.1, p. 1 — 12 meses contados da publicação do contrato (art. 105 da Lei 14.133)', a, 'Não', 'Extrato de publicação do contrato', null, null]),
+  ['GT-043', 'publicação', 'Cl. 2ª, p. 2 — contado da publicação', '2026-06-25', 'Não', 'Extrato de publicação do contrato', null, null],
+  ['GT-044', 'data fixa', 'Cl. 2.1, p. 2 — a partir de 01/04/2026 (prevalece sobre o termo de referência)', '2026-03-23', 'Sim', '', '2026-04-01', '2027-03-31', { inicio: '2026-04-01', fim: '2027-03-31', vigTotalIni: '2026-04-01' }],
+  ['GT-046', 'data fixa', 'Cl. 2.1, p. 2 — a contar de 01/04/2026 (prevalece sobre o termo de referência)', '2026-03-23', 'Sim', '', '2026-04-01', '2027-03-31', { inicio: '2026-04-01', fim: '2027-03-31', vigTotalIni: '2026-04-01' }],
+  ['GT-047', 'ordem de serviço', 'Cl. 2.1, p. 2 — contado da ordem de serviço', '2026-04-01', 'Não', 'Ordem de Serviço', null, null],
+  ['GTE-054', 'ordem de serviço', 'Cl. 2ª, p. 3 — contado da emissão da OS publicada no Diário Oficial de Vila Velha', '', 'Não', 'Ordem de Serviço publicada no Diário Oficial de Vila Velha', null, null],
+  ['GTE-055', 'ordem de serviço', 'Cl. 2ª, p. 2 — contado da emissão da OS publicada no Diário Oficial de Vila Velha', '2026-06-25', 'Não', 'Ordem de Serviço publicada no Diário Oficial de Vila Velha', null, null]
+];
+AuditCons.aplicarCorrecoes = async () => {
+  if (!Session.isStaff) return;
+  const e = DB.all('empresas').find(x => String(x.cnpj || '').replace(/\D/g, '') === '11457039000159'); if (!e) return;
+  const cs = empRecs('contratos', e.id), salvar = [];
+  AuditCons.CORRECOES.forEach(([cod, marco, ref, ass, comp, doc, ini, fim, cad]) => {
+    const c = cs.find(x => x.codigo === cod); if (!c || !c.auditoria || c.auditoria.vigencia?.marco) return;
+    const vg = { ...(c.auditoria.vigencia || {}), marco, marcoRef: ref, marcoComprovado: comp, marcoDocumento: doc, inicio: ini, fim: fim, ...(ass ? { assinatura: ass } : {}), conferido: 'PDF conferido em 30/11/2026' };
+    salvar.push({ ...c, ...(cad || {}), auditoria: { ...c.auditoria, vigencia: vg } });
+  });
+  if (salvar.length) await DB.save('contratos', salvar);
 };
 /* ============================================================
  * CONTROLE DE CONTRATOS (planilha do escritório/empresa)
@@ -7910,7 +8015,7 @@ const Controle = {
     sec.push(`<section>${H('Vigência e renovação')}
       <div class="r-kpis"><div><b>${T.venc.length}</b><span>vencidos</span></div><div><b>${T.aten.length}</b><span>a programar / atenção</span></div><div><b>${T.sol.length}</b><span>renovação solicitada</span></div><div><b>${T.semVig.length}</b><span>sem vigência informada</span></div></div>
       <p>Critério: o pedido de renovação deve ser feito até 90 dias antes do fim da vigência atual; contratos com a vigência atual no limite da vigência total não podem ser prorrogados.</p>
-      ${T.R.filter(x => x.r.cls !== 'ok').length ? tbl(['Contrato', 'Órgão / unidade', 'Vigência atual', 'Vigência total (limite)', 'Dias', 'Situação', 'Pedido enviado'], ord(T.R.filter(x => x.r.cls !== 'ok')).map(({ c, r }) => [...cols(c), `${v0(fmtDate(c.inicio))}<br>${v0(fmtDate(c.fim))}`, v0(fmtDate(c.vigTotalFim)), r.dias ?? '—', `<span class="${r.cls === 'bad' ? 'r-gap' : ''}">${esc(r.rot)}</span>`, v0(fmtDate(c.renovEnvio))]), 'small') : '<p>Nenhum contrato com pendência de renovação.</p>'}</section>`);
+      ${T.R.filter(x => x.r.cls !== 'ok').length ? tbl(['Contrato', 'Órgão / unidade', 'Vigência atual', 'Vigência total (limite)', 'Dias', 'Situação', 'Pedido enviado'], ord(T.R.filter(x => x.r.cls !== 'ok')).map(({ c, r }) => [...cols(c), `${v0(fmtDate(c.inicio))}<br>${v0(fmtDate(c.fim))}${AuditCons.fonteHtml(AuditCons.vig(c))}`, v0(fmtDate(c.vigTotalFim)), r.dias ?? '—', `<span class="${r.cls === 'bad' ? 'r-gap' : ''}">${esc(r.rot)}</span>`, v0(fmtDate(c.renovEnvio))]), 'small') : '<p>Nenhum contrato com pendência de renovação.</p>'}</section>`);
     // repactuação por CCT/ano
     const comRp = cs.filter(c => (c.repact || []).length);
     const cont = ano => { const o = {}; comRp.forEach(c => { const r = Controle.rp(c, ano); if (r) o[r.situacao] = (o[r.situacao] || 0) + 1; }); return o; };
