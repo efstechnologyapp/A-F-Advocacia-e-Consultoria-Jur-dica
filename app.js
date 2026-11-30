@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.40.3';
+const APP_VERSAO = '1.40.4';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.40.4', data: '30/11/2026', itens: ['Mão de obra no relatório: sem postos cadastrados, usa os postos lidos do contrato; quando o anexo traz posto/mês (ex.: 72), divide pelos meses da vigência (72 ÷ 12 = 6 postos). Alocação sem folha/remessa aparece como “não comprovada”.', 'Valor total × mensal: a divisão usa os meses da vigência do contrato (6, 12, 24…), não mais 12 fixo.', 'Relatórios: o tomador escolhido ao lado de “Gerar relatório” já vem marcado na janela do relatório.'] },
   { numero: '1.40.3', data: '30/11/2026', itens: ['CCT: a sigla do sindicato na planilha (ex.: SINDILIMPE/ES) passa a ser reconhecida no nome por extenso da convenção (Sind. Trab. Empresas Asseio Cons. Limp.) — antes a CCT de asseio e conservação era descartada para todos os contratos.', 'CCT com base territorial só no estado ("ES", "Espírito Santo") passa a valer para os municípios desse estado.'] },
   { numero: '1.40.2', data: '30/11/2026', itens: ['Leitura do período: novo alerta com os contratos sem o termo de contrato juntado (dados só da planilha), avisando os que estão sem vigência.', 'Sumário executivo: “contratos vigentes” informa quantos ficaram de fora por não ter vigência informada.'] },
   { numero: '1.40.1', data: '30/11/2026', itens: ['Contrato 634/2026 (cozinheiras, Santa Maria de Jetibá/ES): sindicato corrigido de SINDILIMPE/ES para SINTRAREFEIÇÃO/ES — a CCT de limpeza deixa de valer para ele.'] },
@@ -2801,7 +2802,7 @@ const Consult = {
     const expir = cs.filter(c => isISO(c.fim) && daysUntil(c.fim) < 0 && !/encerrad/i.test((c.status || '') + (c.grupo || '')));
     const fields = SCHEMAS.contratos.fields.filter(f => !f.extra);
     const compl = cs.length ? cs.reduce((s, c) => s + fields.filter(f => c[f.k] !== null && c[f.k] !== undefined && c[f.k] !== '' && !isGap(c[f.k])).length, 0) / (cs.length * fields.length) : null;
-    const ob = empRecs('obrigacoes', e.id).filter(doGrupo), ach = empRecs('achados', e.id).filter(doGrupo), mo = empRecs('maoDeObra', e.id).filter(doGrupo);
+    const ob = empRecs('obrigacoes', e.id).filter(doGrupo), ach = empRecs('achados', e.id).filter(doGrupo), mo = AuditCons.moEfetivo(cs, empRecs('maoDeObra', e.id).filter(doGrupo));
     const obSt = s => ob.filter(o => norm(o.status).startsWith(s)).length;
     const obVerif = ob.filter(o => o.status && !/n[aã]o verificad|n[aã]o aplic/i.test(o.status));
     const conf = obVerif.length ? ob.filter(o => /^cumprido/i.test(o.status || '')).length / obVerif.length : null;
@@ -3099,7 +3100,7 @@ const Report = {
       <p class="muted">Gera um relatório completo com o brasão do escritório — sumário executivo, carteira de contratos, gráficos de receitas, custos, tributos e pessoal, conformidade, achados e plano de ação — pronto para imprimir ou salvar em PDF e entregar ao cliente.</p>
       <div class="btn-row"><button class="btn primary" id="rGen">${icon('printer')} Gerar relatório</button><select class="input" id="rGr" style="max-width:320px"><option value="">Todos os tomadores</option>${[...new Set(empRecs('contratos', e.id).map(tomadorBase))].sort().map(g => `<option>${esc(g)}</option>`).join('')}</select><button class="btn ghost" id="rXls">${icon('download')} Planilha comparativa (Excel)</button></div></section>
       <section class="card"><header><h2>${icon('history')} Relatórios emitidos</h2></header>${hist.length ? `<ul class="plain rel-hist">${hist.map(h => `<li>${icon('file')} <span><b>${esc(h.titulo)}</b> <span class="muted small">— ${esc(fmtDateTime(h.atualizado || h.em))} por ${esc(h.por)}${h.periodo ? ' · período ' + esc(h.periodo) : ''}</span></span><span class="rel-act">${h.url ? `<a class="link small" href="${esc(h.url)}" target="_blank" rel="noopener">${icon('external')} Drive</a>` : ''}${h.driveId || h.html ? `<button class="link small" data-reled="${esc(h.id || '')}">${icon('edit')} Abrir e continuar editando</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Nenhum relatório emitido ainda.</p>'}</section>`;
-    $('#rGen').onclick = () => Report.dialog(e);
+    $('#rGen').onclick = () => Report.dialog(e, $('#rGr').value); // o tomador escolhido aqui já vem marcado na janela
     $('#rXls').onclick = () => { const g = $('#rGr').value; AuditCons.planilha(e, empRecs('contratos', e.id).filter(c => !g || tomadorBase(c) === g).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }))); };
     $$('[data-reled]', host).forEach(b => b.onclick = async () => {
       const h = hist.find(x => x.id === b.dataset.reled); if (!h) return;
@@ -3110,7 +3111,7 @@ const Report = {
       b.disabled = false; b.innerHTML = `${icon('edit')} Abrir e continuar editando`;
     });
   },
-  dialog(e) {
+  dialog(e, g0) {
     const comps = empRecs('indicadores', e.id).map(i => i.competencia).filter(c => /^\d{4}-\d{2}$/.test(c || '')).sort();
     const esc0 = escritorio();
     const m = UI.modal({
@@ -3127,7 +3128,9 @@ const Report = {
       <div class="fld check full"><label class="switch"><input type="checkbox" name="conf" checked><span></span>Marcar como confidencial (rodapé)</label></div></form>`,
       foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="rOk">${icon('printer')} Gerar</button>`
     });
+    { const sg = $('#rf select[name=grupo]', m); if (g0 && sg && [...sg.options].some(o => o.value === g0)) { sg.value = g0; sg.dispatchEvent(new Event('change', { bubbles: true })); } }
     AuditCons.bindLote(m, e);
+    { const sg = $('#rf select[name=grupo]', m); if (sg && g0) sg.dispatchEvent(new Event('change', { bubbles: true })); }
     $('#rOk', m).onclick = async () => {
       const f = $('#rf'); const o = { titulo: f.titulo.value, de: parseComp(f.de.value), ate: parseComp(f.ate.value), resp: f.resp.value, oab: f.oab.value, parecer: f.parecer.value, conf: f.conf.checked, grupo: f.grupo.value, secs: new Set($$('input[name=sec]:checked', f).map(i => i.value)) };
       UI.closeModal();
@@ -3165,9 +3168,9 @@ const Report = {
     if (o.secs.has('obrigacoes')) sec.push(`<section>${H('Conformidade das obrigações contratuais')}<p>${S.ob.length} obrigações mapeadas. ${S.obDist.filter(x => x.value).map(x => `${x.label}: ${x.value}`).join(' · ')}.</p>
       ${S.ob.length ? tbl(['Contrato', 'Órgão / unidade', 'Cláusula', 'Grupo', 'Obrigação', 'Status', 'Verificação'], S.ob.slice(0, 120).map(r => [...ct(r.contrato), v(r.clausula), v(r.grupo), v(String(r.obrigacao || '').slice(0, 160)), v(r.status || 'sem status'), v(r.verificado)]), 'small') : ''}</section>`);
     if (o.secs.has('maodeobra')) {
-      const byC = {}; S.mo.forEach(r => { const k = r.contrato; byC[k] = byC[k] || { p: 0, a: 0, prev: 0, ap: 0, div: new Set() }; byC[k].p += num(r.qtdContratada) || 0; byC[k].a += num(r.qtdAlocada) || 0; byC[k].prev += num(r.custoPrevisto) || 0; byC[k].ap += num(r.custoApurado) || 0; if (r.divergencia) byC[k].div.add(r.divergencia); });
-      sec.push(`<section>${H('Mão de obra')}<p>${fmtNum(S.postos)} postos contratados; ${fmtNum(S.alocados)} com alocação comprovada. Custo previsto mensal: ${esc(fmtMoney(S.custoPrev))}${S.custoAp ? `; custo apurado: ${esc(fmtMoney(S.custoAp))}` : ''}.</p>
-      ${Object.keys(byC).length ? tbl(['Contrato', 'Órgão / unidade', 'Postos', 'Alocados', 'Custo previsto', 'Custo apurado', 'Divergências'], Object.entries(byC).sort().map(([k, x]) => [...ct(k), fmtNum(x.p), fmtNum(x.a), esc(fmtMoney(x.prev)), x.ap ? esc(fmtMoney(x.ap)) : '—', esc([...x.div].join('; '))]), 'small') : ''}</section>`);
+      const byC = {}; S.mo.forEach(r => { const k = r.contrato; byC[k] = byC[k] || { p: 0, a: 0, temA: false, prev: 0, ap: 0, div: new Set() }; byC[k].p += num(r.qtdContratada) || 0; byC[k].a += num(r.qtdAlocada) || 0; if (num(r.qtdAlocada) !== null) byC[k].temA = true; byC[k].prev += num(r.custoPrevisto) || 0; byC[k].ap += num(r.custoApurado) || 0; if (r.divergencia) byC[k].div.add(r.divergencia); });
+      sec.push(`<section>${H('Mão de obra')}<p>${fmtNum(S.postos)} postos contratados; ${fmtNum(S.alocados)} com alocação comprovada.${S.mo.some(r => r._doc) ? ' <small class="fonte">(onde não há postos cadastrados, os postos vêm do contrato juntado; quando o anexo traz posto/mês, a quantidade foi dividida pelos meses da vigência)</small>' : ''} Custo previsto mensal: ${esc(fmtMoney(S.custoPrev))}${S.custoAp ? `; custo apurado: ${esc(fmtMoney(S.custoAp))}` : ''}.</p>
+      ${Object.keys(byC).length ? tbl(['Contrato', 'Órgão / unidade', 'Postos', 'Alocados', 'Custo previsto', 'Custo apurado', 'Divergências'], Object.entries(byC).sort().map(([k, x]) => [...ct(k), fmtNum(x.p), x.temA ? fmtNum(x.a) : '—', esc(fmtMoney(x.prev)), x.ap ? esc(fmtMoney(x.ap)) : '—', esc([...x.div].join('; '))]), 'small') : ''}</section>`);
     }
     if (o.secs.has('achados')) {
       const ord = a => ({ 'critico': 0, 'alto': 1, 'medio': 2, 'baixo': 3 })[norm(a.risco)] ?? 4;
@@ -7307,13 +7310,44 @@ const AuditCons = {
     V.nota = `fonte: ${src}`; V.diverge = { o: 'vigência', ini: dI, fim: dF, ref: vg.ref || '' };
     return V;
   },
+  /** meses do período a que o "valor total" se refere (vigência do documento; senão a atual; senão 12) */
+  meses(c) {
+    const vg = c.auditoria?.vigencia || {}, par = [[vg.inicio, vg.fim], [c.inicio, c.fim]].find(([i, f]) => isISO(i) && isISO(f) && f > i);
+    if (!par) return { n: 12, txt: '12 meses (vigência não informada)' };
+    const n = Math.max(1, Math.round(((new Date(par[1]) - new Date(par[0])) / 864e5 + 1) / 30.44));
+    return { n, txt: `${n} ${n === 1 ? 'mês' : 'meses'} de vigência (${fmtDate(par[0])} a ${fmtDate(par[1])})` };
+  },
+  /** postos do contrato lidos pela IA; o Anexo I costuma trazer posto/mês (72 = 6 postos × 12 meses) */
+  postosDoc(c) {
+    const a = c.auditoria || {}, P = (a.postos || []).filter(p => p && num(p.quantidade));
+    if (!P.length) return null;
+    const M = AuditCons.meses(c), g = num(a.valores?.global), mens = AuditCons.valor(c).v;
+    const tot = P.reduce((s, p) => s + num(p.quantidade) * (num(p.salario) || 0), 0), soma = P.reduce((s, p) => s + num(p.quantidade), 0);
+    // quantidade × preço unitário = valor total do período → a quantidade está em posto/mês
+    const pm = M.n > 1 && tot > 0 && ((g && Math.abs(tot - g) / g < .02) || (mens && Math.abs(tot - mens * M.n) / (mens * M.n) < .02));
+    const L = P.map(p => { const q = num(p.quantidade), r = pm ? q / M.n : q; return { funcao: p.funcao || 'posto', q: Math.round(r * 100) / 100, qDoc: q, unit: num(p.salario) }; });
+    return { L, postos: L.reduce((s, x) => s + x.q, 0), pm, nota: pm ? `do contrato: ${fmtNum(soma)} postos/mês ÷ ${M.txt}` : 'do contrato' };
+  },
+  /** mão de obra do relatório: sem postos cadastrados, usa os postos lidos do contrato (convertidos de posto/mês) */
+  moEfetivo(cs, mo) {
+    const out = mo.filter(r => r.competencia || !cs.some(c => c.codigo === r.contrato));
+    cs.forEach(c => {
+      const plan = mo.filter(r => r.contrato === c.codigo && !r.competencia), real = mo.filter(r => r.contrato === c.codigo && r.competencia && num(r.qtdAlocada) !== null);
+      const semAloc = real.length ? '' : 'alocação não comprovada — juntar folha ou remessa';
+      const P = plan.reduce((s, r) => s + (num(r.qtdContratada) || 0), 0) ? null : AuditCons.postosDoc(c);
+      if (P) { const v = AuditCons.valor(c).v; P.L.forEach((x, i) => out.push({ contrato: c.codigo, posto: x.funcao, qtdContratada: x.q, qtdAlocada: null, custoPrevisto: i ? null : v, divergencia: [i ? '' : 'postos ' + P.nota, i ? '' : semAloc].filter(Boolean).join('; '), _doc: true })); return; }
+      const M = AuditCons.meses(c);
+      plan.forEach((r, i) => out.push({ ...r, divergencia: [String(r.divergencia || '').replace(/valor total\s*÷\s*12\b/i, 'valor total ÷ ' + M.txt), i ? '' : semAloc].filter(Boolean).join('; ') }));
+    });
+    return out;
+  },
   /** valor mensal ATUAL (cadastro/planilha) e, se o documento disser outro, de onde vem a diferença */
   valor(c) {
     const vl = c.auditoria?.valores || {}, m1 = num(c.valorMensal), m2 = num(vl.mensal), plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', X = { v: m1 ?? m2, fonte: m1 !== null ? src : 'documento', nota: '', diverge: null };
     if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) X.fonte = 'documento'; return X; }
-    const rz = m1 / m2;
-    if (rz > 11.5 && rz < 12.5) { // a planilha/cadastro traz o valor TOTAL na coluna de valor mensal: vale o mensal do contrato
-      const g = num(vl.global); return { v: m2, fonte: 'documento', nota: '', diverge: { o: 'valor mensal', txt: `a ${src} traz ${fmtMoney(m1)} como valor mensal; no contrato, ${g && Math.abs(g - m1) / m1 < .02 ? 'esse é o valor total' : 'o valor mensal é ' + fmtMoney(m2)}${vl.ref ? ' (' + String(vl.ref).slice(0, 60) + ')' : ''} — corrigir a ${src}` } };
+    const rz = m1 / m2, Mz = AuditCons.meses(c);
+    if (Mz.n > 1 && Math.abs(rz - Mz.n) / Mz.n < .04) { // a planilha/cadastro traz o valor TOTAL do período na coluna de valor mensal: vale o mensal do contrato
+      const g = num(vl.global); return { v: m2, fonte: 'documento', nota: '', diverge: { o: 'valor mensal', txt: `a ${src} traz ${fmtMoney(m1)} como valor mensal; no contrato, ${g && Math.abs(g - m1) / m1 < .02 ? `esse é o valor total (${fmtMoney(m1)} ÷ ${Mz.txt} = ${fmtMoney(m2)}/mês)` : 'o valor mensal é ' + fmtMoney(m2)}${vl.ref ? ' (' + String(vl.ref).slice(0, 60) + ')' : ''} — corrigir a ${src}` } };
     }
     if (c.retro && Math.abs((num(c.retro.valorMensal) || 0) - m1) < 1) X.nota = `fonte: planilha e ${c.retro.arquivo || 'tabela de repactuação'} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo da repactuação`;
     else if (m1 > m2) X.nota = `fonte: ${src} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo que alterou o valor`;
@@ -7843,7 +7877,7 @@ AuditCons.aplicarCorrecoes = async () => {
   Object.entries(AuditCons.TOTAIS).forEach(([cod, tot]) => {
     const c0 = cs.find(x => x.codigo === cod); if (!c0) return; const c = salvar.find(x => x.id === c0.id) || c0;
     if (Math.abs((num(c.valorMensal) || 0) - tot) > 1) return; // só se o total ainda estiver no lugar do mensal
-    const n = { ...c, valorMensal: Math.round(tot / 12 * 100) / 100, valorAnual: tot }, i = salvar.indexOf(c); if (i >= 0) salvar[i] = n; else salvar.push(n);
+    const n = { ...c, valorMensal: Math.round(tot / AuditCons.meses(c).n * 100) / 100, valorAnual: tot }, i = salvar.indexOf(c); if (i >= 0) salvar[i] = n; else salvar.push(n);
   });
   // sindicato errado na planilha: contrato de cozinheira não é da limpeza (só troca se ainda estiver o errado)
   AuditCons.SINDICATOS.forEach(([numero, cidade, de, para]) => {
@@ -7969,7 +8003,7 @@ const Controle = {
     put('inicio', 'Vigência atual – início', x.vaIni, fmtDate); put('fim', 'Vigência atual – fim', x.vaFim, fmtDate);
     put('vigTotalIni', 'Vigência total – início', x.vtIni, fmtDate); put('vigTotalFim', 'Vigência total – limite', x.vtFim, fmtDate);
     // planilha com o valor TOTAL do contrato na coluna de valor mensal (≈ 12× o mensal lido no contrato): não importa o valor
-    const dm = num(c?.auditoria?.valores?.mensal), dg = num(c?.auditoria?.valores?.global), xm = num(x.valorMensal), totalComoMensal = dm && xm && xm / dm > 11.5 && xm / dm < 12.5 && (!dg || Math.abs(dg - xm) / xm < .02);
+    const dm = num(c?.auditoria?.valores?.mensal), dg = num(c?.auditoria?.valores?.global), xm = num(x.valorMensal), totalComoMensal = dm && xm && (n => n > 1 && Math.abs(xm / dm - n) / n < .04)(AuditCons.meses(c).n) && (!dg || Math.abs(dg - xm) / xm < .02);
     if (totalComoMensal) d.push({ k: '_info', rot: 'Valor mensal', txt: `<span class="t-warn">⚠ Valor mensal não importado: a planilha traz ${esc(fmtMoney(xm))}, que no contrato juntado é o valor <b>total</b> (mensal: ${esc(fmtMoney(dm))}) — corrigir a planilha</span>` });
     else { put('valorMensal', 'Valor mensal', x.valorMensal, fmtMoney); put('valorAnual', 'Valor anual', x.valorAnual, fmtMoney); }
     put('sindicato', 'Sindicato', x.sindicato); put('mesBase', 'Mês-base', x.mesBase); put('ambito', 'Âmbito', x.ambito);
