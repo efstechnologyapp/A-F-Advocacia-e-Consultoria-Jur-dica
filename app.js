@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.39.0';
+const APP_VERSAO = '1.39.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.39.1', data: '30/11/2026', itens: ['Relatório de auditoria › Auditoria consultiva: o contador diz a quem se referem os números (todos os contratos da empresa, um estado ou um tomador) e o que cada número significa, e quantos contratos — e quais — serão analisados ao clicar em “Analisar”.', 'Ao terminar, a mensagem diz o tomador/estado analisado, a data e hora, os contratos analisados e, se algum falhar, como tentar de novo só ele.', 'Corrigido: um clique duplo em “Analisar” podia iniciar duas análises iguais ao mesmo tempo (a segunda relia os contratos e sobrecarregava a IA do Google).'] },
   { numero: '1.39.0', data: '30/11/2026', itens: ['Fonte da informação: quando vigência, valor ou repactuação vêm da planilha de controle ou do cadastro, e não de documento juntado, aparece ao lado, em letra pequena, “(fonte: planilha — juntar …)” com o documento que falta.', 'Divergência: quando a planilha/cadastro diz uma coisa e o documento juntado diz outra, aparece “⚠ a informação da planilha diverge do documento juntado: …”, com a cláusula e a página.', 'Vigência: a IA identifica o marco que o contrato estipula para o início (assinatura, publicação, ordem de serviço ou data fixa), usa a data da última assinatura digital (não a do fecho) e, sem o documento que comprova o marco, aponta-o como pendente de juntada. Vale a cláusula do contrato, não a do termo de referência.', 'Status, vencidos e quadros do relatório passam a usar a vigência atual; achados da IA que a planilha desmente vêm com aviso; repactuação “pedida” também considera a planilha.', 'Correções conferidas nos PDFs da GT: GT-011, Jetibá (10), Câmara de VV, SEMSU, SEMDEST, SEMMA e FMASVV 154 e 163/2026.'] },
   { numero: '1.38.0', data: '30/11/2026', itens: ['Análise da IA em andamento visível para todo o escritório: selo no canto da tela com quem está rodando, empresa, contrato atual, progresso e tempo restante; no Relatório de auditoria, a mesma barra de progresso.', 'Trava por tarefa e empresa: enquanto uma análise roda, “Analisar” fica bloqueado para os outros (sem análise em dobro). Sem sinal por 10 minutos, a trava se solta e quem clicar em “Analisar” retoma de onde parou.', 'Por login, não por aparelho: quem começou no computador acompanha e pode parar pelo celular, e depois continuar do celular; ao terminar, todos recebem o aviso e os dados se atualizam.'] },
   { numero: '1.37.0', data: '30/11/2026', itens: ['Juntar documentos: pergunta se os arquivos são de contratos específicos ou gerais (valem para vários contratos). Para os gerais, escolha a abrangência — a IA identifica pelo conteúdo, todos os contratos da empresa, um estado ou alguns tomadores — e, se quiser, outras empresas do escritório.', 'Nova tela “Contratos vinculados”: mostra, por empresa › estado › tomador, os contratos que ficam ligados ao documento e o motivo de cada um; dá para marcar/desmarcar. Na aba Documentos, “Ver / alterar vinculados” reabre a tela.', 'Aba Documentos: nova coluna “Juntado por”, antes da data e hora da juntada.'] },
@@ -7567,34 +7568,38 @@ const AuditCons = {
   /* ---------- em lote (dentro do "Relatório de auditoria") ---------- */
   /** bloco da janela do relatório: usa o seletor "Contratos da auditoria consultiva" da própria janela */
   loteHtml(e) {
-    return `<div class="fld full ac-lote"><label>Auditoria consultiva (IA) <span class="muted small" id="acCont"></span></label>
+    return `<div class="fld full ac-lote"><label>Auditoria consultiva (IA)</label><p class="small" id="acCont" style="margin:0 0 6px"></p>
       <p class="muted small" style="margin:0 0 8px">A IA lê os PDFs de cada contrato (contrato, aditivos, apostilamentos, TR e planilhas) e monta a ficha individual que entra na seção “Auditoria consultiva” do relatório. Analisa os contratos escolhidos acima que ainda não foram lidos (1 a 3 minutos cada). Pode fechar a janela: a análise continua e o progresso volta ao reabrir.</p>
       <div class="btn-row"><label class="switch small"><input type="checkbox" id="acRe"><span></span>Refazer os já analisados</label><button type="button" class="btn primary" id="acLote">${icon('sparkle')} Analisar</button></div>
       <div id="acProg">${AuditCons._rodando ? AuditCons._prog || '' : ''}</div></div>`;
     // (ao abrir o quadro, o selo do canto some — o progresso aparece aqui)
   },
   fila(e, g, re) {
-    return empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, g) && (re || !c.auditoria || c.auditoria.manual || AuditCons.semFimAntigo(c)) && AuditCons.arquivos(e, c).length) // sem PDF juntado não há o que a IA ler.sort((x, y) => String(x.codigo).localeCompare(String(y.codigo), 'pt-BR', { numeric: true }));
+    return empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, g) && (re || !c.auditoria || c.auditoria.manual || AuditCons.semFimAntigo(c)) && AuditCons.arquivos(e, c).length) /* sem PDF juntado não há o que a IA ler */.sort((x, y) => String(x.codigo).localeCompare(String(y.codigo), 'pt-BR', { numeric: true }));
   },
+  escopo(e, g) { return g ? (g.startsWith('UF:') ? `Contratos em ${g.slice(3)}` : g) : `Todos os contratos da ${e.sigla || e.fantasia || e.razao}`; },
   contador(e, g) {
-    const cs = empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, g)), feitos = cs.filter(c => c.auditoria && !c.auditoria.manual).length, pend = AuditCons.fila(e, g, false).length;
+    const cs = empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, g)), an = c => c.auditoria && !c.auditoria.manual, feitos = cs.filter(an).length, pend = cs.filter(c => !an(c) && AuditCons.arquivos(e, c).length).length, velhos = AuditCons.fila(e, g, false).filter(an).length;
     const el = $('#acCont'); const semPdf = cs.filter(c => !(c.auditoria && !c.auditoria.manual) && !AuditCons.arquivos(e, c).length).length;
-    if (el) el.textContent = `· ${feitos} de ${cs.length} analisados${pend ? ` · ${pend} pendente(s)` : ''}${semPdf ? ` · ${semPdf} sem documento juntado` : ''}`;
+    const re = $('#acRe')?.checked, vai = AuditCons.fila(e, g, !!re).length;
+    if (el) el.innerHTML = `<b>${esc(AuditCons.escopo(e, g))}</b> — ${cs.length} contrato(s): <b>${feitos}</b> já analisados pela IA · <b>${pend}</b> com documento e ainda sem análise${velhos ? ` · <b>${velhos}</b> analisado(s) com vigência a reler` : ''} · <b>${semPdf}</b> sem documento juntado (a IA não tem o que ler).<br>Ao clicar em “Analisar”: <b>${vai}</b> contrato(s) ${re ? 'serão analisados de novo (refazer)' : 'ainda sem análise serão analisados'}${vai ? ` — ${esc(AuditCons.fila(e, g, !!re).map(c => c.codigo).slice(0, 12).join(', '))}${vai > 12 ? '…' : ''}` : ''}.`;
   },
   bindLote(m0, e) {
     let m = m0;
     const b = $('#acLote', m), sel = $('select[name=grupo]', m); if (!b) return;
     const cont = () => AuditCons.contador(e, sel?.value || ''); cont(); sel?.addEventListener('change', cont);
+    $('#acRe', m)?.addEventListener('change', cont);
     if (AuditCons._rodando) b.disabled = true;
     Tarefa._dlg = e.id; Tarefa.render(); Tarefa.tick();
     b.onclick = async () => {
+      if (AuditCons._rodando || b.dataset.go) return; b.dataset.go = '1'; b.disabled = true; setTimeout(() => { delete b.dataset.go; }, 4000); // evita duas análises ao mesmo tempo (duplo clique)
       const g = sel?.value || '', re = $('#acRe', m).checked, k = 'af-refazer:' + e.id + ':' + g;
       let desde = ''; try { desde = re ? localStorage.getItem(k) || '' : ''; } catch (_) {}
       let fila = AuditCons.fila(e, g, re);
       if (re && desde) { const resto = fila.filter(c => String(c.auditoria?.em || '') < desde); if (resto.length < fila.length && await UI.confirm(`${fila.length - resto.length} contrato(s) já foram refeitos na rodada anterior (iniciada em ${fmtDateTime(desde)}). Continuar só dos ${resto.length} que faltam?`, 'Continuar dos que faltam', false)) fila = resto; else desde = ''; Report.dialog(e); m = $('#modal'); }
       if (re && !desde) try { localStorage.setItem(k, new Date().toISOString()); } catch (_) {}
-      if (!fila.length) return UI.toast('Nenhum contrato pendente nessa seleção.', 'ok');
-      AuditCons.rodar(m, e, fila);
+      if (!fila.length) { b.disabled = false; return UI.toast('Nenhum contrato pendente nessa seleção.', 'ok'); }
+      AuditCons.rodar(m, e, fila, '', { escopo: AuditCons.escopo(e, g), onFim: R => { if (re && !R.erro.length && !R.parado) try { localStorage.removeItem(k); } catch (_) {} } });
     };
   },
 
@@ -7609,10 +7614,11 @@ const AuditCons = {
    *  ou assistente da CCT); se nenhum estiver aberto, num selo no canto da tela. o.onItem(c, ok, erro) a cada contrato. */
   async rodar(host, e, fila, titulo = '', o = {}) {
     if (AuditCons._rodando) return UI.toast('Já há uma análise em andamento — acompanhe pelo selo no canto da tela.', 'warn');
+    AuditCons._rodando = true;
     const chave = Tarefa.chave(e), base = { empresa: e.fantasia || e.razao, titulo: titulo || 'Auditoria consultiva', n: fila.length, i: 0, ok: 0, erros: 0 };
-    try { let tr = await Tarefa.api('pegar', chave, base); if (tr && tr.ok === false && tr.tarefa.por === Tarefa.eu && Date.now() - tr.tarefa.at > 5 * 60000 && await UI.confirm(`A análise que você começou em outro aparelho está sem sinal há ${Math.round((Date.now() - tr.tarefa.at) / 60000)} min (aparelho desligado ou aba fechada?). Continuar deste aparelho, de onde parou?`, 'Continuar daqui', false)) tr = await Tarefa.api('pegar', chave, base, true); if (tr && tr.ok === false) { const t = tr.tarefa; Tarefa.render(); return UI.toast(`${Tarefa.quem(t)} já está rodando esta análise (${Math.min((t.i || 0) + 1, t.n)} de ${t.n}). Acompanhe o progresso pelo selo — “Analisar” libera quando terminar.`, 'warn', 9000); } } catch (_) { /* sem conexão com o servidor: segue sem a trava */ }
+    try { let tr = await Tarefa.api('pegar', chave, base); if (tr && tr.ok === false && tr.tarefa.por === Tarefa.eu && Date.now() - tr.tarefa.at > 5 * 60000 && await UI.confirm(`A análise que você começou em outro aparelho está sem sinal há ${Math.round((Date.now() - tr.tarefa.at) / 60000)} min (aparelho desligado ou aba fechada?). Continuar deste aparelho, de onde parou?`, 'Continuar daqui', false)) tr = await Tarefa.api('pegar', chave, base, true); if (tr && tr.ok === false) { const t = tr.tarefa; AuditCons._rodando = false; if ($('#acLote')) $('#acLote').disabled = true; Tarefa.render(); return UI.toast(`${Tarefa.quem(t)} já está rodando esta análise (${Math.min((t.i || 0) + 1, t.n)} de ${t.n}). Acompanhe o progresso pelo selo — “Analisar” libera quando terminar.`, 'warn', 9000); } } catch (_) { /* sem conexão com o servidor: segue sem a trava */ }
     const Pq = () => $('#acProg'), Bq = () => $('#acLote');
-    const R = AuditCons._run = { titulo: titulo || 'Auditoria consultiva', n: fila.length, i: 0, ok: 0, erro: [], cod: '', ini: Date.now(), fim: false, abrir: o.abrir || null };
+    const R = AuditCons._run = { titulo: titulo || 'Auditoria consultiva', escopo: o.escopo || [...new Set(fila.map(tomadorBase))].join(', '), cods: fila.map(c => c.codigo), feitos: [], n: fila.length, i: 0, ok: 0, erro: [], cod: '', ini: Date.now(), fim: false, abrir: o.abrir || null };
     AuditCons._parar = false; AuditCons._rodando = true; if (Bq()) Bq().disabled = true;
     $('.ac-lote')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     for (const [i, c] of fila.entries()) {
@@ -7623,13 +7629,14 @@ const AuditCons = {
       AuditCons._prog = `<div class="ac-prog">${titulo ? `<div class="small"><b>${esc(titulo)}</b></div>` : ''}<div><b>${i + 1} de ${fila.length}</b> · ${esc(c.codigo)} — ${esc(R.onde)}${AuditCons.resta() ? ' · ' + AuditCons.resta() : ''}</div><div class="bar"><i style="width:${Math.round(i / fila.length * 100)}%"></i></div><button type="button" class="btn ghost sm" id="acStop">Parar</button></div>`;
       if (P) { P.innerHTML = AuditCons._prog; $('#acStop', P).onclick = () => AuditCons.parar(); }
       AuditCons.selo();
-      try { await AuditCons.analisar(e, c); R.ok++; o.onItem && o.onItem(c, true); AuditCons.atualizarTela(); AuditCons.contador(e, $('#modal select[name=grupo]')?.value || ''); }
+      try { await AuditCons.analisar(e, c); R.ok++; R.feitos.push(c.codigo); o.onItem && o.onItem(c, true); AuditCons.atualizarTela(); AuditCons.contador(e, $('#modal select[name=grupo]')?.value || ''); }
       catch (er) { R.erro.push({ c, msg: er.message }); o.onItem && o.onItem(c, false, er.message); }
     }
+    R.parado = AuditCons._parar && R.ok + R.erro.length < fila.length;
     Tarefa.api('soltar', chave, { ...base, i: R.i + 1, ok: R.ok, erros: R.erro.length }).catch(() => {});
     AuditCons._rodando = false; R.fim = true; R.i = fila.length; AuditCons.atualizarTela(); if (Bq()) Bq().disabled = false;
     AuditCons.contador(e, $('#modal select[name=grupo]')?.value || '');
-    const P = Pq(); if (P) P.innerHTML = `<div class="notice ${R.erro.length ? 'warn' : 'soft'}">${icon(R.erro.length ? 'alert' : 'check')}<div><b>${R.ok} contrato(s) analisados.</b>${R.erro.length ? `<br>Não analisados (${R.erro.length}):<ul>${R.erro.map(x => `<li>${esc(x.c.codigo)}: ${esc(x.msg)}</li>`).join('')}</ul>` : ''}</div></div>`;
+    const P = Pq(); if (P) P.innerHTML = `<div class="notice ${R.erro.length ? 'warn' : 'soft'}">${icon(R.erro.length ? 'alert' : 'check')}<div><b>${R.parado ? 'Análise interrompida' : 'Análise concluída'} — ${esc(R.escopo)}</b> <small class="muted">(${esc(fmtDateTime(new Date().toISOString()))})</small><br>${R.ok} de ${R.n} contrato(s) analisados${R.feitos.length ? ': ' + esc(R.feitos.join(', ')) : ''}.${R.parado ? ` Faltaram ${R.n - R.ok - R.erro.length}; clique em “Analisar” para continuar.` : ''}${R.erro.length ? `<br>Não analisados (${R.erro.length}):<ul>${R.erro.map(x => `<li>${esc(x.c.codigo)}: ${esc(x.msg)}</li>`).join('')}</ul><small>Para tentar de novo só ${R.erro.length > 1 ? 'esses' : 'esse'}, clique em “Analisar” (com “Refazer” ligado, o app oferece continuar só dos que faltam).</small>` : ''}</div></div>`;
     o.onFim && o.onFim(R);
     AuditCons.selo();
   },
@@ -7642,7 +7649,7 @@ const AuditCons = {
     if (!el) { el = document.createElement('div'); el.id = 'acSelo'; document.body.appendChild(el); }
     el.className = 'ac-selo' + (R.fim ? (R.erro.length ? ' warn' : ' ok') : '');
     el.innerHTML = R.fim
-      ? `<div class="r"><b>${icon(R.erro.length ? 'alert' : 'check')} ${esc(R.titulo)} concluída</b><button type="button" class="x" data-sx>×</button></div><div class="r"><small>${R.ok} de ${R.n} contrato(s) analisados${R.erro.length ? ` · ${R.erro.length} com erro` : ''}</small><button type="button" data-sv>ver</button></div>`
+      ? `<div class="r"><b>${icon(R.erro.length ? 'alert' : 'check')} ${esc(R.titulo)} concluída</b><button type="button" class="x" data-sx>×</button></div><div class="r"><small>${esc(R.escopo)}: ${R.ok} de ${R.n} contrato(s) analisados${R.erro.length ? ` · ${R.erro.length} com erro` : ''}</small><button type="button" data-sv>ver</button></div>`
       : `<div class="r"><b>${icon('sparkle')} ${esc(R.titulo)}</b><small>${R.i + 1} de ${R.n}</small></div><div class="bar"><i style="width:${Math.round(R.i / R.n * 100)}%"></i></div><div class="r"><small>${esc(R.cod)} · ${esc(R.onde || '')}${AuditCons.resta() ? '<br>' + AuditCons.resta() + ' restante(s)' : ''}${R.erro.length ? ` · ${R.erro.length} erro(s)` : ''}</small><span><button type="button" data-sv>ver</button> <button type="button" data-sp>parar</button></span></div>`;
     $('[data-sx]', el)?.addEventListener('click', () => { R.fechado = true; el.remove(); });
     $('[data-sp]', el)?.addEventListener('click', () => AuditCons.parar());
