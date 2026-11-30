@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.35.2';
+const APP_VERSAO = '1.35.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.35.3', data: '30/11/2026', itens: ['Relatório de auditoria → Analisar: pula os contratos que ainda não têm documento juntado (ex.: os criados pela planilha de controle); o contador mostra quantos estão nessa situação.'] },
   { numero: '1.35.2', data: '30/11/2026', itens: ['A conferência saiu do Painel e foi para a aba Documentos, com novo nome (“Conferência: documentos × cadastro”) e legenda explicando para que serve; no Painel fica só um aviso na Leitura do período quando há algo a revisar.', 'Cadastro a revisar: número repetido só conta no mesmo órgão; vigência e valor vindos da planilha de controle não são mais comparados com documento antigo; CCT, ata e edital não aparecem como “arquivo sem contrato”.'] },
   { numero: '1.35.1', data: '30/11/2026', itens: ['Planilha de controle × app: quando o mesmo nº de contrato aparece em órgãos diferentes (ex.: 002/2024), o app agora casa pelo órgão, pela cidade e pelo estado, e não pelo primeiro que encontra.', 'Reconhece nºs escritos de outro jeito (ex.: “PJ-023/2026”, “153/PMCSA-SME/2026”), o estado da Paraíba e a cidade completa (ex.: Vitória de Santo Antão/PE).'] },
   { numero: '1.35.0', data: '30/11/2026', itens: ['Planilha de controle de contratos (formato “Auditoria de contratos”): em Juntar documentos, o app reconhece a planilha, casa cada linha com o contrato pelo nº (e pela cidade/estado), cria os que faltam e mostra a tela “Planilha × app” para aplicar vigência atual e total, valores, sindicato, mês-base, renovação, contatos, observações e o histórico de repactuação por CCT/ano.', 'Contrato: novos campos (âmbito, vigência total, pedido de renovação, sindicato, mês-base, contatos, observações) e o quadro “Renovação e repactuação” com a situação da renovação e a CCT de cada ano.', 'Painel: cards Renovação e Repactuação CCT do ano; leitura do período com vencidos, prazos de renovação, última prorrogação, repactuação a solicitar e preclusões.', 'Relatório de auditoria: nova seção “Vigência, renovação e repactuação por CCT”, com quadro por ano, retroativos e plano de ação priorizado com os contatos; filtro por estado além de por tomador.'] },
@@ -7353,11 +7354,12 @@ const AuditCons = {
     // (ao abrir o quadro, o selo do canto some — o progresso aparece aqui)
   },
   fila(e, g, re) {
-    return empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, g) && (re || !c.auditoria || c.auditoria.manual || AuditCons.semFimAntigo(c))).sort((x, y) => String(x.codigo).localeCompare(String(y.codigo), 'pt-BR', { numeric: true }));
+    return empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, g) && (re || !c.auditoria || c.auditoria.manual || AuditCons.semFimAntigo(c)) && AuditCons.arquivos(e, c).length) // sem PDF juntado não há o que a IA ler.sort((x, y) => String(x.codigo).localeCompare(String(y.codigo), 'pt-BR', { numeric: true }));
   },
   contador(e, g) {
     const cs = empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, g)), feitos = cs.filter(c => c.auditoria && !c.auditoria.manual).length, pend = AuditCons.fila(e, g, false).length;
-    const el = $('#acCont'); if (el) el.textContent = `· ${feitos} de ${cs.length} analisados${pend ? ` · ${pend} pendente(s)` : ''}`;
+    const el = $('#acCont'); const semPdf = cs.filter(c => !(c.auditoria && !c.auditoria.manual) && !AuditCons.arquivos(e, c).length).length;
+    if (el) el.textContent = `· ${feitos} de ${cs.length} analisados${pend ? ` · ${pend} pendente(s)` : ''}${semPdf ? ` · ${semPdf} sem documento juntado` : ''}`;
   },
   bindLote(m0, e) {
     let m = m0;
