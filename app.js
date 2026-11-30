@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.35.0';
+const APP_VERSAO = '1.35.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.35.1', data: '30/11/2026', itens: ['Planilha de controle × app: quando o mesmo nº de contrato aparece em órgãos diferentes (ex.: 002/2024), o app agora casa pelo órgão, pela cidade e pelo estado, e não pelo primeiro que encontra.', 'Reconhece nºs escritos de outro jeito (ex.: “PJ-023/2026”, “153/PMCSA-SME/2026”), o estado da Paraíba e a cidade completa (ex.: Vitória de Santo Antão/PE).'] },
   { numero: '1.35.0', data: '30/11/2026', itens: ['Planilha de controle de contratos (formato “Auditoria de contratos”): em Juntar documentos, o app reconhece a planilha, casa cada linha com o contrato pelo nº (e pela cidade/estado), cria os que faltam e mostra a tela “Planilha × app” para aplicar vigência atual e total, valores, sindicato, mês-base, renovação, contatos, observações e o histórico de repactuação por CCT/ano.', 'Contrato: novos campos (âmbito, vigência total, pedido de renovação, sindicato, mês-base, contatos, observações) e o quadro “Renovação e repactuação” com a situação da renovação e a CCT de cada ano.', 'Painel: cards Renovação e Repactuação CCT do ano; leitura do período com vencidos, prazos de renovação, última prorrogação, repactuação a solicitar e preclusões.', 'Relatório de auditoria: nova seção “Vigência, renovação e repactuação por CCT”, com quadro por ano, retroativos e plano de ação priorizado com os contatos; filtro por estado além de por tomador.'] },
   { numero: '1.34.3', data: '26/11/2026', itens: ['Assistente da CCT: passar de novo pela etapa 2 sem mudar a seleção não zera mais a retomada (antes, a auditoria recomeçava do zero); resumo mostra “Auditoria interrompida” quando se clica em Parar.'] },
   { numero: '1.34.2', data: '25/11/2026', itens: ['Análises retomáveis: se a auditoria parar no meio (erro, atualização, internet), a próxima rodada continua só dos contratos que faltam — no assistente da CCT (com opção “refazer todos”) e no Relatório de auditoria com “Refazer os já analisados”.'] },
@@ -7535,7 +7536,11 @@ const Controle = {
   /** nome da cidade como já está no app ("S M de Jetibá" → "Santa Maria de Jetibá", "Cabo" → "Cabo de Santo Agostinho") */
   cidadeApp(x) {
     const s = String(x.ambito || '').match(/prefeitura (?:municipal )?d[eoa]s? (.+?)(?:\s*[-–]\s*\w{2}\s*-?|\s+\w{2}\s*-)?\s*$/i); if (!s) return '';
-    const bruto = s[1].replace(/\s*[-–]\s*$/, '').trim(), ws = norm(bruto).split(/\s+/).filter(w => w.length > 2 && w !== 'de');
+    let bruto = s[1].replace(/\s*[-–]\s*$/, '').trim();
+    // "Prefeitura de Vitória" + contratante "… de Vitória de Santo Antão PE" → nome completo (e não Vitória/ES)
+    const ac = bruto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), comp = String(x.contratante || '').match(new RegExp(ac + '(\\s+d[eoa]s?\\s+[A-Za-zÀ-ÿ]+(?:\\s+[A-Za-zÀ-ÿ]{3,})*)', 'i'));
+    if (comp) bruto += comp[1];
+    const ws = norm(bruto).split(/\s+/).filter(w => w.length > 2 && w !== 'de');
     const lista = cidadesTomador().lista; const ok = lista.find(cd => { const n = norm(cd); return ws.every(w => n.split(/\s+/).includes(w)); });
     return ok || bruto.toLowerCase().split(/\s+/).map((w, i) => i && /^(de|da|do|das|dos|e)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   },
@@ -7546,20 +7551,37 @@ const Controle = {
     if (/^estado/i.test(x.ambito)) return `${x.ambito.trim()} – ${org}`;
     return org + (uf && !new RegExp('/' + uf + '\\b').test(org) ? '/' + uf : '');
   },
-  uf(x) { return DocComum.ufDe(x.ambito + ' ' + x.contratante, true) || ''; },
+  uf(x) {
+    const est = norm(x.ambito).match(/estado d[aeo] (.+)/); // "Estado da Paraíba" (o modo livre leria o "ba" de "Paraíba" como BA)
+    const pelo = est && Object.entries(DocComum.UFS).find(([, n]) => est[1].trim() === n)?.[0];
+    const u = pelo || DocComum.ufDe(x.ambito + ' ' + x.contratante) || DocComum.ufDe(x.ambito + ' ' + x.contratante, true);
+    if (u || !/prefeitura/i.test(x.ambito)) return u || '';
+    // "Prefeitura de Olinda": usa a UF dos contratos do app na mesma cidade ("Município de Olinda/PE")
+    const cid = norm(Controle.cidadeApp(x)); if (!cid) return '';
+    for (const c of DB.all('contratos')) { const m = norm(c.tomador).match(/munic\w* d[eoa] ([^/–-]+?)\s*\/\s*([a-z]{2})\b/); if (m && m[1].trim() === cid) return m[2].toUpperCase(); }
+    return '';
+  },
+  /** "PJ-023/2026 – Proc..." e "153/PMCSA-SME/2026" → "23/2026" e "153/2026" */
+  chave(s) { const m = String(s || '').match(/(?<![\d.])(\d{1,4})(?![\d.])\D[^–(]*?\b(20\d{2})\b/); return m ? `${+m[1]}/${m[2]}` : ''; },
   casar(e, linhas) {
-    const cs = empRecs('contratos', e.id), usados = new Set();
-    return linhas.map(x => {
-      const n = Consult.numCt(x.numero) || x.numero, cand = cs.filter(c => !usados.has(c.id) && (Docs.numsDe(c).has(n) || Consult.numCt(c.numero) === n));
-      let c = null;
-      if (cand.length === 1) c = cand[0];
-      else if (cand.length > 1) { const w = new Set(norm(x.contratante + ' ' + x.ambito).split(/\W+/).filter(s => s.length > 3)); c = cand.map(k => ({ k, s: norm([k.tomador, k.unidade, k.grupo].join(' ')).split(/\W+/).filter(s => w.has(s)).length })).sort((a, b) => b.s - a.s)[0].k; }
-      // mesmo número em cidade/estado diferente: não é o mesmo contrato
-      if (c) { const cid = norm(Controle.cidadeApp(x)), uf = Controle.uf(x), cc = norm(tomadorBase(c)), ufc = DocComum.ufContrato(c);
-        if ((cid && cc.startsWith('municipio de') && !cc.includes(cid)) || (uf && ufc && uf !== ufc)) c = null; }
-      if (c) usados.add(c.id);
-      return { x, c, n };
+    // o mesmo número se repete em órgãos diferentes (ex.: 002/2024): pontua cada par compatível e casa do melhor para o pior
+    const cs = empRecs('contratos', e.id), pares = [];
+    const R = linhas.map((x, i) => {
+      const n = Consult.numCt(x.numero) || x.numero, mun = /prefeitura|munic/i.test(x.ambito), cid = norm(Controle.cidadeApp(x)), uf = Controle.uf(x);
+      const w = new Set(norm(x.contratante + ' ' + x.ambito).split(/\W+/).filter(s => s.length > 3));
+      const k = Controle.chave(x.numero);
+      cs.filter(c => Docs.numsDe(c).has(n) || Consult.numCt(c.numero) === n || (k && Controle.chave(c.numero) === k)).forEach(c => {
+        const cc = norm(tomadorBase(c)), cm = /^(municipio|prefeitura|camara municipal|fundo municipal)/.test(cc), ufc = DocComum.ufContrato(c);
+        if (mun !== cm) return;                                   // municipal × estadual/federal
+        if (mun && cid && !norm([c.tomador, c.unidade].join(' ')).includes(cid)) return; // outra cidade
+        if (uf && ufc && uf !== ufc) return;                      // outro estado
+        pares.push({ i, c, s: norm([c.tomador, c.unidade, c.grupo, c.objeto].join(' ')).split(/\W+/).filter(s => w.has(s)).length });
+      });
+      return { x, c: null, n };
     });
+    const usados = new Set();
+    pares.sort((a, b) => b.s - a.s).forEach(p => { if (R[p.i].c || usados.has(p.c.id)) return; R[p.i].c = p.c; usados.add(p.c.id); });
+    return R;
   },
   /** o que muda no contrato com os dados da planilha */
   diffs(x, c) {
