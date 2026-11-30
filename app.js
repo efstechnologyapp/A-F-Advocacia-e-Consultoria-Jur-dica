@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.39.1';
+const APP_VERSAO = '1.39.4';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,9 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.39.4', data: '30/11/2026', itens: ['Quadro comparativo: o valor global acompanha o valor mensal — quando vale o mensal do contrato, o global também é o do contrato.'] },
+  { numero: '1.39.3', data: '30/11/2026', itens: ['Santa Maria de Jetibá: o valor mensal volta a ser o do contrato (valor total da Cl. 5.1 ÷ 12). A planilha trazia o valor total na coluna de valor mensal.', 'Quando a planilha/cadastro trouxer o valor total no lugar do mensal, vale o mensal do contrato, com o aviso “⚠ a informação diverge do documento juntado: … esse é o valor total — corrigir a planilha”; na importação da planilha, esse valor não é importado.', 'IA: “valor total da contratação” é do período inteiro; quantidade em postos-mês não é postos por mês.'] },
+  { numero: '1.39.2', data: '30/11/2026', itens: ['Município sempre com a UF logo depois do nome (ex.: “Município de Vila Velha/ES”, “Prefeitura Municipal de Igarassu/PE”) nas listas, filtros, painéis, fichas e relatórios — inclusive quando o cadastro foi digitado sem a UF.'] },
   { numero: '1.39.1', data: '30/11/2026', itens: ['Relatório de auditoria › Auditoria consultiva: o contador diz a quem se referem os números (todos os contratos da empresa, um estado ou um tomador) e o que cada número significa, e quantos contratos — e quais — serão analisados ao clicar em “Analisar”.', 'Ao terminar, a mensagem diz o tomador/estado analisado, a data e hora, os contratos analisados e, se algum falhar, como tentar de novo só ele.', 'Corrigido: um clique duplo em “Analisar” podia iniciar duas análises iguais ao mesmo tempo (a segunda relia os contratos e sobrecarregava a IA do Google).'] },
   { numero: '1.39.0', data: '30/11/2026', itens: ['Fonte da informação: quando vigência, valor ou repactuação vêm da planilha de controle ou do cadastro, e não de documento juntado, aparece ao lado, em letra pequena, “(fonte: planilha — juntar …)” com o documento que falta.', 'Divergência: quando a planilha/cadastro diz uma coisa e o documento juntado diz outra, aparece “⚠ a informação da planilha diverge do documento juntado: …”, com a cláusula e a página.', 'Vigência: a IA identifica o marco que o contrato estipula para o início (assinatura, publicação, ordem de serviço ou data fixa), usa a data da última assinatura digital (não a do fecho) e, sem o documento que comprova o marco, aponta-o como pendente de juntada. Vale a cláusula do contrato, não a do termo de referência.', 'Status, vencidos e quadros do relatório passam a usar a vigência atual; achados da IA que a planilha desmente vêm com aviso; repactuação “pedida” também considera a planilha.', 'Correções conferidas nos PDFs da GT: GT-011, Jetibá (10), Câmara de VV, SEMSU, SEMDEST, SEMMA e FMASVV 154 e 163/2026.'] },
   { numero: '1.38.0', data: '30/11/2026', itens: ['Análise da IA em andamento visível para todo o escritório: selo no canto da tela com quem está rodando, empresa, contrato atual, progresso e tempo restante; no Relatório de auditoria, a mesma barra de progresso.', 'Trava por tarefa e empresa: enquanto uma análise roda, “Analisar” fica bloqueado para os outros (sem análise em dobro). Sem sinal por 10 minutos, a trava se solta e quem clicar em “Analisar” retoma de onde parou.', 'Por login, não por aparelho: quem começou no computador acompanha e pode parar pelo celular, e depois continuar do celular; ao terminar, todos recebem o aviso e os dados se atualizam.'] },
@@ -510,7 +513,7 @@ const SCHEMAS = {
   contratos: {
     titulo: 'Contratos', sheet: 'Cadastro contratos', singular: 'contrato', key: 'codigo', fields: [
       F('codigo', 'ID contrato', 'text', { list: 1, req: 1 }),
-      F('tomador', 'Tomador/cliente', 'text', { list: 1, w: 'full' }),
+      F('tomador', 'Tomador/cliente', 'text', { list: 1, w: 'full', cel: (v, r) => esc(comUF(v, r)) }),
       F('cnpjTomador', 'CNPJ tomador', 'doc'),
       F('unidade', 'Unidade/local', 'text', { list: 1 }),
       F('grupo', 'Grupo contratual', 'text'),
@@ -2357,20 +2360,34 @@ const raizCnpj = c => onlyDigits(c.cnpjTomador).padStart(8, '0').slice(0, 8);
  * prefeitura, as secretarias e os fundos da mesma cidade contam como um só tomador — pelo nome
  * da cidade no texto ou pela raiz do CNPJ (as secretarias usam o CNPJ do município). */
 const cidadeDe = c => { const m = String(c.tomador || '').match(RE_CIDADE); return m && m[1].trim().length > 2 ? m[1].trim().replace(/\s+/g, ' ') : ''; };
+let _cidT = { k: '' };
 const cidadesTomador = () => {
-  const cid = new Set(), porRaiz = {};
-  const cont = {};
-  DB.all('contratos').forEach(c => { const x = cidadeDe(c); if (x) { cid.add(x); if (onlyDigits(c.cnpjTomador).length >= 8) { const r = raizCnpj(c); (cont[r] = cont[r] || {})[x] = (cont[r][x] || 0) + 1; } } });
+  const cs = DB.all('contratos'), key = DB.rev + '|' + cs.length + '|' + DB.lastSync;
+  if (_cidT.k === key) return _cidT.v;
+  const cid = new Set(), porRaiz = {}, cont = {}, ufc = {};
+  cs.forEach(c => { const x = cidadeDe(c); if (x) { cid.add(x); if (onlyDigits(c.cnpjTomador).length >= 8) { const r = raizCnpj(c); (cont[r] = cont[r] || {})[x] = (cont[r][x] || 0) + 1; }
+    const u = DocComum.ufDe([c.tomador, c.unidade, c.grupo].join(' ')); if (u) (ufc[x] = ufc[x] || {})[u] = (ufc[x][u] || 0) + 1; } });
   // a raiz do CNPJ fica com a cidade da maioria dos contratos (um CNPJ errado num contrato não muda o grupo dos outros)
   Object.entries(cont).forEach(([r, o]) => { porRaiz[r] = Object.entries(o).sort((a, b) => b[1] - a[1])[0][0]; });
-  return { lista: [...cid], porRaiz };
+  const uf = { Camaragibe: 'PE', Moreno: 'PE', Goiana: 'PE', Recife: 'PE', 'Serra Talhada': 'PE', 'Jaboatão dos Guararapes': 'PE', Igarassu: 'PE', Ipojuca: 'PE', Olinda: 'PE', Paulista: 'PE' }; // conhecidas, caso o cadastro não traga a UF
+  Object.entries(ufc).forEach(([x, o]) => { uf[x] = Object.entries(o).sort((a, b) => b[1] - a[1])[0][0]; });
+  _cidT = { k: key, v: { lista: [...cid], porRaiz, uf } };
+  return _cidT.v;
+};
+/** município sempre com a UF logo depois do nome: "Município de Vila Velha/ES" */
+const comUF = (txt, c) => {
+  const t = String(txt || ''), m = t.match(RE_CIDADE); if (!m) return t;
+  const cid = m[1].trim().replace(/\s+/g, ' '), uf = cidadesTomador().uf[cid] || (c ? DocComum.ufContrato(c) : '');
+  if (!uf || new RegExp(cid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[\\/–-]\\s*[A-Z]{2}\\b').test(t)) return t;
+  return t.replace(cid, cid + '/' + uf);
 };
 const tomadorBase = c => {
   const C = cidadesTomador(), txt = norm([c.tomador, c.unidade, c.grupo, c.objeto].filter(Boolean).join(' '));
-  const propria = cidadeDe(c); if (propria) return 'Município de ' + propria; // a cidade escrita no tomador vale mais que o CNPJ
-  if (onlyDigits(c.cnpjTomador).length >= 8 && C.porRaiz[raizCnpj(c)]) return 'Município de ' + C.porRaiz[raizCnpj(c)];
+  const M = x => 'Município de ' + x + (C.uf[x] ? '/' + C.uf[x] : ''); // município sempre com /UF
+  const propria = cidadeDe(c); if (propria) return M(propria); // a cidade escrita no tomador vale mais que o CNPJ
+  if (onlyDigits(c.cnpjTomador).length >= 8 && C.porRaiz[raizCnpj(c)]) return M(C.porRaiz[raizCnpj(c)]);
   const cid = C.lista.find(x => new RegExp('\\b' + norm(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(txt));
-  if (cid && /munic|prefeit|secretaria|fundo|camara|autarquia|sem[a-z]{1,5}\b|\bpm[a-z]{1,3}\b/.test(txt)) return 'Município de ' + cid;
+  if (cid && /munic|prefeit|secretaria|fundo|camara|autarquia|sem[a-z]{1,5}\b|\bpm[a-z]{1,3}\b/.test(txt)) return M(cid);
   return tomadorBase0(c);
 };
 
@@ -3986,7 +4003,7 @@ const DocComum = {
   ufContrato(c) {
     const txt = x => [x.tomador, x.unidade, x.grupo, x.auditoria?.identificacao?.orgao].join(' ');
     const u = DocComum.ufDe(txt(c)); if (u) return u;
-    const g = tomadorBase(c); if (!/^Munic[ií]pio de /.test(g)) return '';
+    const g = tomadorBase(c), gu = g.match(/^Munic[ií]pio de .+\/([A-Z]{2})$/); if (gu) return gu[1]; if (!/^Munic[ií]pio de /.test(g)) return '';
     const cont = {}; DB.where('contratos', x => x.id !== c.id && tomadorBase(x) === g).forEach(x => { const k = DocComum.ufDe(txt(x)); if (k) cont[k] = (cont[k] || 0) + 1; });
     return Object.entries(cont).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   },
@@ -3999,7 +4016,7 @@ const DocComum = {
   /** a CCT cobre este contrato? { ok: true|false|null, motivo, cobertas, fora } */
   cobre(info, c) {
     if (!info) return { ok: null, motivo: '' };
-    const a = c.auditoria || {}, cidade = (tomadorBase(c).match(/^Munic[ií]pio de (.+)$/) || [])[1] || '';
+    const a = c.auditoria || {}, cidade = ((tomadorBase(c).match(/^Munic[ií]pio de (.+)$/) || [])[1] || '').replace(/\/[A-Z]{2}$/, '');
     const base = (info.baseTerritorial || []).map(norm).join(' | '), ufC = DocComum.ufContrato(c);
     const estadoTodo = /todo o estado|estado (do|de|da)|todos os municipios/.test(base), ufB = DocComum.ufDe((info.baseTerritorial || []).join(' '), true);
     if (estadoTodo && !base.includes(norm(cidade || '#'))) {
@@ -7287,7 +7304,9 @@ const AuditCons = {
     const vl = c.auditoria?.valores || {}, m1 = num(c.valorMensal), m2 = num(vl.mensal), plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', X = { v: m1 ?? m2, fonte: m1 !== null ? src : 'documento', nota: '', diverge: null };
     if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) X.fonte = 'documento'; return X; }
     const rz = m1 / m2;
-    if (rz > 11.5 && rz < 12.5) { X.nota = `fonte: ${src}`; X.diverge = { o: 'valor mensal', v: m2, ref: 'a leitura da IA parece ter dividido o valor mensal por 12 — conferir na planilha de custos' }; return X; }
+    if (rz > 11.5 && rz < 12.5) { // a planilha/cadastro traz o valor TOTAL na coluna de valor mensal: vale o mensal do contrato
+      const g = num(vl.global); return { v: m2, fonte: 'documento', nota: '', diverge: { o: 'valor mensal', txt: `a ${src} traz ${fmtMoney(m1)} como valor mensal; no contrato, ${g && Math.abs(g - m1) / m1 < .02 ? 'esse é o valor total' : 'o valor mensal é ' + fmtMoney(m2)}${vl.ref ? ' (' + String(vl.ref).slice(0, 60) + ')' : ''} — corrigir a ${src}` } };
+    }
     if (c.retro && Math.abs((num(c.retro.valorMensal) || 0) - m1) < 1) X.nota = `fonte: planilha e ${c.retro.arquivo || 'tabela de repactuação'} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo da repactuação`;
     else if (m1 > m2) X.nota = `fonte: ${src} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo que alterou o valor`;
     else { X.nota = `fonte: ${src}`; X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '' }; }
@@ -7297,7 +7316,7 @@ const AuditCons = {
   fonteHtml(X) {
     if (!X) return '';
     const d = X.diverge, dt = d ? (d.o === 'vigência' ? `${d.ini ? fmtDate(d.ini) : '?'} a ${d.fim ? fmtDate(d.fim) : '?'}` : fmtMoney(d.v)) : '';
-    return `${X.nota ? `<small class="fonte">(${esc(X.nota)})</small>` : ''}${d ? `<small class="diverge">⚠ a informação da ${esc(X.fonte)} diverge do documento juntado: ${esc(d.o)} ${esc(dt)}${d.ref ? ` (${esc(String(d.ref).slice(0, 110))})` : ''}</small>` : ''}`;
+    return `${X.nota ? `<small class="fonte">(${esc(X.nota)})</small>` : ''}${d ? `<small class="diverge">⚠ ${d.txt ? 'a informação diverge do documento juntado: ' + esc(d.txt) : `a informação da ${esc(X.fonte)} diverge do documento juntado: ${esc(d.o)} ${esc(dt)}${d.ref ? ` (${esc(String(d.ref).slice(0, 110))})` : ''}`}</small>` : ''}`;
   },
   /** achado da IA que a planilha desmente (ex.: "vigência encerrada sem aditivo", mas a planilha mostra prorrogado) */
   achadoNota(c, txt) {
@@ -7531,7 +7550,7 @@ const AuditCons = {
       <h4>Fatos contratuais</h4>
       <table class="${rel ? 'r-t small' : 'ac-t'}"><tbody>
       ${lin('Contrato / processo', esc([id.numeroContrato || c.numero || c.codigo, id.processo && 'processo ' + id.processo].filter(Boolean).join(' · ')) + ref(id))}
-      ${lin('Órgão contratante', esc(t(id.orgao || c.tomador)) + (id.unidade ? ' — ' + esc(id.unidade) : ''))}
+      ${lin('Órgão contratante', esc(comUF(t(id.orgao || c.tomador), c)) + (id.unidade ? ' — ' + esc(id.unidade) : ''))}
       ${lin('Objeto', esc(t(id.objeto || c.objeto)))}
       ${id.modalidade ? lin('Modalidade', esc(id.modalidade)) : ''}
       ${lin('Vigência', `${V.ini ? fmtDate(V.ini) : AuditCons.NI} a ${V.fim ? fmtDate(V.fim) : AuditCons.NI}${V.prorr ? ' · prorrogável: ' + esc(V.prorr) : ''}${V.det ? ' · ' + esc(V.det) : ''}${V.marco?.k ? ' · início a partir da ' + esc(V.marco.rot) : ''}` + ref(a.vigencia) + AuditCons.fonteHtml(V) + ((P => P ? `<br><b class="r-gap">⚠ ${esc(P.motivo)} Documento pendente de juntada: ${esc(P.doc)}.</b>` : '')(AuditCons.docPend(c))))}
@@ -7661,8 +7680,8 @@ const AuditCons = {
     const a = c.auditoria || {}, V = AuditCons.vig(c), val = a.valores || {}, n = AuditCons.riscos(c);
     const postos = (a.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0);
     const sn = k => `${AuditCons.t(a[k]?.preve)} / ${AuditCons.t(a[k]?.houve)}`;
-    return { c, a, V, R: AuditCons.reaj(c), P: AuditCons.docPend(c), X: AuditCons.valor(c), mensal: AuditCons.valor(c).v, global: num(c.valorAnual) ?? num(val.global), postos: postos || null, n, sn,
-      orgao: a.identificacao?.orgao || tomadorBase(c), unidade: a.identificacao?.unidade || c.unidade || '', numero: a.identificacao?.numeroContrato || c.numero || '' };
+    return { c, a, V, R: AuditCons.reaj(c), P: AuditCons.docPend(c), X: AuditCons.valor(c), mensal: AuditCons.valor(c).v, global: AuditCons.valor(c).fonte === 'documento' && num(val.global) ? num(val.global) : num(c.valorAnual) ?? num(val.global), postos: postos || null, n, sn,
+      orgao: comUF(a.identificacao?.orgao || tomadorBase(c), c), unidade: a.identificacao?.unidade || c.unidade || '', numero: a.identificacao?.numeroContrato || c.numero || '' };
   },
   planilha(e, cs) {
     const L = cs.map(AuditCons.linha), sub = `${e.razao} — quadro comparativo da auditoria consultiva em ${fmtDateTime(new Date())} · Amorim Firmo Advocacia e Consultoria Jurídica`;
@@ -7682,7 +7701,7 @@ const AuditCons = {
   /** colunas "Contrato" (código + nº) e "Órgão / unidade" usadas em todas as tabelas do relatório */
   ctCols(c) {
     if (!c) return ['—', '—'];
-    const a = c.auditoria || {}, org = a.identificacao?.orgao || tomadorBase(c), un = a.identificacao?.unidade || c.unidade || '', n = a.identificacao?.numeroContrato || c.numero || '';
+    const a = c.auditoria || {}, org = comUF(a.identificacao?.orgao || tomadorBase(c), c), un = a.identificacao?.unidade || c.unidade || '', n = a.identificacao?.numeroContrato || c.numero || '';
     return [esc(c.codigo) + (n ? '<br><small>' + esc(n) + '</small>' : ''), esc(org) + (un && un !== org ? '<br><small>' + esc(un) + '</small>' : '')];
   },
   /** legenda dos níveis de risco (texto curto para tabelas e rodapé) */
@@ -7802,6 +7821,8 @@ AuditCons.CORRECOES = [
   ['GTE-054', 'ordem de serviço', 'Cl. 2ª, p. 3 — contado da emissão da OS publicada no Diário Oficial de Vila Velha', '', 'Não', 'Ordem de Serviço publicada no Diário Oficial de Vila Velha', null, null],
   ['GTE-055', 'ordem de serviço', 'Cl. 2ª, p. 2 — contado da emissão da OS publicada no Diário Oficial de Vila Velha', '2026-06-25', 'Não', 'Ordem de Serviço publicada no Diário Oficial de Vila Velha', null, null]
 ];
+// Jetibá: “valor total da contratação” (Cl. 5.1, 12 meses) — a planilha trazia o total na coluna de valor mensal
+AuditCons.TOTAIS = { 'GT-025': 369827.28, 'GT-026': 141241.44, 'GT-027': 123275.76, 'GT-028': 369827.28, 'GT-029': 667663.32, 'GT-030': 335896.70, 'GT-031': 493103.04, 'GT-032': 10272.98, 'GT-033': 61637.88, 'GT-034': 113002.78 };
 AuditCons.aplicarCorrecoes = async () => {
   if (!Session.isStaff) return;
   const e = DB.all('empresas').find(x => String(x.cnpj || '').replace(/\D/g, '') === '11457039000159'); if (!e) return;
@@ -7810,6 +7831,11 @@ AuditCons.aplicarCorrecoes = async () => {
     const c = cs.find(x => x.codigo === cod); if (!c || !c.auditoria || c.auditoria.vigencia?.marco) return;
     const vg = { ...(c.auditoria.vigencia || {}), marco, marcoRef: ref, marcoComprovado: comp, marcoDocumento: doc, inicio: ini, fim: fim, ...(ass ? { assinatura: ass } : {}), conferido: 'PDF conferido em 30/11/2026' };
     salvar.push({ ...c, ...(cad || {}), auditoria: { ...c.auditoria, vigencia: vg } });
+  });
+  Object.entries(AuditCons.TOTAIS).forEach(([cod, tot]) => {
+    const c0 = cs.find(x => x.codigo === cod); if (!c0) return; const c = salvar.find(x => x.id === c0.id) || c0;
+    if (Math.abs((num(c.valorMensal) || 0) - tot) > 1) return; // só se o total ainda estiver no lugar do mensal
+    const n = { ...c, valorMensal: Math.round(tot / 12 * 100) / 100, valorAnual: tot }, i = salvar.indexOf(c); if (i >= 0) salvar[i] = n; else salvar.push(n);
   });
   if (salvar.length) await DB.save('contratos', salvar);
 };
@@ -7925,7 +7951,10 @@ const Controle = {
     const d = [], put = (k, rot, novo, fmt = v => v) => { if (novo === '' || novo === null || novo === undefined) return; const atual = c ? c[k] : ''; if (String(atual ?? '') === String(novo)) return; const alerta = k.startsWith('valor') && num(atual) && num(novo) && Math.abs(num(atual) - num(novo)) / Math.max(num(atual), num(novo)) > .1; d.push({ k, rot, atual, novo, txt: `${alerta ? '<span class="t-warn">⚠ ' : ''}${rot}: ${atual !== '' && atual !== undefined && atual !== null ? esc(fmt(atual)) + ' → ' : ''}<b>${esc(fmt(novo))}</b>${alerta ? ' (diferença de mais de 10%: confira qual está certo)</span>' : ''}` }); };
     put('inicio', 'Vigência atual – início', x.vaIni, fmtDate); put('fim', 'Vigência atual – fim', x.vaFim, fmtDate);
     put('vigTotalIni', 'Vigência total – início', x.vtIni, fmtDate); put('vigTotalFim', 'Vigência total – limite', x.vtFim, fmtDate);
-    put('valorMensal', 'Valor mensal', x.valorMensal, fmtMoney); put('valorAnual', 'Valor anual', x.valorAnual, fmtMoney);
+    // planilha com o valor TOTAL do contrato na coluna de valor mensal (≈ 12× o mensal lido no contrato): não importa o valor
+    const dm = num(c?.auditoria?.valores?.mensal), dg = num(c?.auditoria?.valores?.global), xm = num(x.valorMensal), totalComoMensal = dm && xm && xm / dm > 11.5 && xm / dm < 12.5 && (!dg || Math.abs(dg - xm) / xm < .02);
+    if (totalComoMensal) d.push({ k: '_info', rot: 'Valor mensal', txt: `<span class="t-warn">⚠ Valor mensal não importado: a planilha traz ${esc(fmtMoney(xm))}, que no contrato juntado é o valor <b>total</b> (mensal: ${esc(fmtMoney(dm))}) — corrigir a planilha</span>` });
+    else { put('valorMensal', 'Valor mensal', x.valorMensal, fmtMoney); put('valorAnual', 'Valor anual', x.valorAnual, fmtMoney); }
     put('sindicato', 'Sindicato', x.sindicato); put('mesBase', 'Mês-base', x.mesBase); put('ambito', 'Âmbito', x.ambito);
     put('renovEnvio', 'Pedido de renovação enviado', x.renovEnvio, fmtDate); put('contatos', 'Contatos', x.contatos); put('observacoes', 'Observações', x.observacoes);
     const rp = JSON.stringify((x.repact || []).map(r => [r.ano, r.texto])), ra = JSON.stringify((c?.repact || []).map(r => [r.ano, r.texto]));
@@ -7959,7 +7988,7 @@ const Controle = {
         const x = l.x, base = l.c ? { ...(DB.get('contratos', l.c.id) || l.c) } : { id: uid('co'), empresaId: e.id, codigo: `${sig}-${String(++seq).padStart(3, '0')}`, numero: x.numero,
           tomador: Controle.tomadorDe(x), unidade: x.contratante.replace(/\s+/g, ' ').trim(), objeto: x.objeto, natureza: /privad/i.test(x.ambito) ? 'Privado' : 'Público',
           status: 'Cadastrado pela planilha de controle' };
-        (l.c ? l.d : Controle.diffs(x, null)).forEach(dd => { base[dd.k] = dd.novo; });
+        (l.c ? l.d : Controle.diffs(x, null)).forEach(dd => { if (dd.k !== '_info') base[dd.k] = dd.novo; });
         base.controle = { em, arquivo: nome || '', item: x.item, renovPrev: x.renovPrev, cctVigente: x.cctVigente };
         if (x.vaFim && !/encerrad|rescindid|extint/i.test(base.status || '')) base.status = daysUntil(x.vaFim) >= 0 ? (base.status && !/cadastrad|vigente|venc/i.test(base.status) ? base.status : 'Vigente') : 'Vencido – verificar renovação';
         if (x.sindicato && !base.cct) base.cct = x.sindicato;
