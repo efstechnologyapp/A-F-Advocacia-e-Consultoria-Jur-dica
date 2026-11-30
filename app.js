@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.35.1';
+const APP_VERSAO = '1.35.2';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.35.2', data: '30/11/2026', itens: ['A conferência saiu do Painel e foi para a aba Documentos, com novo nome (“Conferência: documentos × cadastro”) e legenda explicando para que serve; no Painel fica só um aviso na Leitura do período quando há algo a revisar.', 'Cadastro a revisar: número repetido só conta no mesmo órgão; vigência e valor vindos da planilha de controle não são mais comparados com documento antigo; CCT, ata e edital não aparecem como “arquivo sem contrato”.'] },
   { numero: '1.35.1', data: '30/11/2026', itens: ['Planilha de controle × app: quando o mesmo nº de contrato aparece em órgãos diferentes (ex.: 002/2024), o app agora casa pelo órgão, pela cidade e pelo estado, e não pelo primeiro que encontra.', 'Reconhece nºs escritos de outro jeito (ex.: “PJ-023/2026”, “153/PMCSA-SME/2026”), o estado da Paraíba e a cidade completa (ex.: Vitória de Santo Antão/PE).'] },
   { numero: '1.35.0', data: '30/11/2026', itens: ['Planilha de controle de contratos (formato “Auditoria de contratos”): em Juntar documentos, o app reconhece a planilha, casa cada linha com o contrato pelo nº (e pela cidade/estado), cria os que faltam e mostra a tela “Planilha × app” para aplicar vigência atual e total, valores, sindicato, mês-base, renovação, contatos, observações e o histórico de repactuação por CCT/ano.', 'Contrato: novos campos (âmbito, vigência total, pedido de renovação, sindicato, mês-base, contatos, observações) e o quadro “Renovação e repactuação” com a situação da renovação e a CCT de cada ano.', 'Painel: cards Renovação e Repactuação CCT do ano; leitura do período com vencidos, prazos de renovação, última prorrogação, repactuação a solicitar e preclusões.', 'Relatório de auditoria: nova seção “Vigência, renovação e repactuação por CCT”, com quadro por ano, retroativos e plano de ação priorizado com os contatos; filtro por estado além de por tomador.'] },
   { numero: '1.34.3', data: '26/11/2026', itens: ['Assistente da CCT: passar de novo pela etapa 2 sem mudar a seleção não zera mais a retomada (antes, a auditoria recomeçava do zero); resumo mostra “Auditoria interrompida” quando se clica em Parar.'] },
@@ -2512,7 +2513,8 @@ const Consult = {
     const gaps = rows.reduce((s, r) => s + sc.fields.filter(f => isGap(r[f.k])).length, 0);
     host.innerHTML = `${coll === 'indicadores' ? `<div class="notice soft">${icon('chart')}<div>Lance mês a mês a receita, custos, folha, tributos (INSS, FGTS, ISS, federais) e a movimentação de pessoal. Esses dados alimentam os gráficos do <b>Painel</b> e do relatório.</div></div>` : ''}
       ${gaps ? `<div class="notice warn">${icon('alert')}<div><b>${gaps} campo(s) “não identificado no contrato”</b> nesta aba — lacunas documentais que reduzem o índice de completude. Clique no registro para completar quando o documento for obtido.</div></div>` : ''}
-      ${coll === 'documentos' ? DocComum.avisoHtml(e) : ''}<section class="card flush" id="dt"></section>`;
+      ${coll === 'documentos' ? DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}<section class="card flush" id="dt"></section>`;
+    if (coll === 'documentos') Consult.bindConferencia(host, e);
     $$('[data-dcom]', host).forEach(b => b.onclick = () => DocComum.definir(e, DB.get('documentos', b.dataset.dcom)));
     const open = r => coll === 'contratos' ? Consult.contrato360(e, r) : UI.editRecord(coll, r, { ctx });
     dataTable($('#dt'), { id: coll + e.id, rows, schema: sc, filters, sortDefault: coll === 'documentos' ? 'createdAt' : sc.key || (sc.fields.some(f => f.k === 'contrato') ? 'contrato' : null), sortDir: coll === 'documentos' ? -1 : 1, onOpen: open, actions: `<button class="btn primary sm" id="dtNew">${icon('plus')} Novo</button>`, emptyMsg: `Nenhum registro em ${sc.titulo}. Use “Novo” ou importe a planilha.` });
@@ -2569,15 +2571,26 @@ const Consult = {
   /** arquivos do contrato no Drive do escritório (contrato, aditivos, termos…) */
   /** nº de contrato normalizado a partir de um texto (ex.: "Contrato n° 045-2026 …" → "45/2026") */
   numCt(t) { const m = String(t || '').match(/(?:n[º°o.]?\s*)?\b(\d{1,4})\s*[-./]\s*(20\d{2})\b/i); return m ? (+m[1]) + '/' + m[2] : ''; },
-  /** conferência: PDFs soltos no app + comparação com uma pasta do Drive */
-  conferenciaHtml(e) {
+  /** o que a conferência tem a mostrar: PDFs no contrato errado, cadastro a revisar, arquivos sem contrato */
+  confPend(e) {
     const cods = new Set(empRecs('contratos', e.id).map(c => c.codigo));
-    const soltos = empRecs('documentos', e.id).filter(d => d.link && (!d.contrato || !cods.has(d.contrato)));
-    return `<section class="card" id="cfCard"><header><h2>${icon('list')} Conferência com a pasta do Drive</h2></header>
-      <p class="muted small">Cole o link da pasta com os PDFs dos contratos (ex.: a pasta “VILA VELHA”): o app compara os números dos contratos dos arquivos com os cadastrados e mostra o que falta no sistema.</p>
-      <div class="btn-row"><input class="input" id="cfPasta" placeholder="https://drive.google.com/drive/folders/…" value="${esc(e.pastaContratos || '')}" style="flex:1;min-width:240px"><button class="btn ghost" id="cfOk">${icon('search')} Conferir</button></div>
+    // CCT, ata e edital valem para vários contratos: não são "arquivo sem contrato"
+    const soltos = empRecs('documentos', e.id).filter(d => d.link && !DocComum.ehComum(d) && !d.valePara && (!d.contrato || !cods.has(d.contrato)));
+    const vn = Vinculos.conflitos(e).reduce((s, x) => s + x.outros.length, 0), ic = Consult.inconsistencias(e).length;
+    return { soltos, vn, ic, total: soltos.length + vn + ic };
+  },
+  /** conferência documentos × cadastro (fica na aba Documentos) */
+  conferenciaHtml(e) {
+    const P = Consult.confPend(e), soltos = P.soltos;
+    return `<details class="card" id="cfCard"${P.total ? ' open' : ''}><summary><h2>${icon('list')} Conferência: documentos × cadastro</h2>
+      <span class="muted small">${P.total ? `<b class="t-warn">${P.total} item(ns) a revisar</b>` : 'nada a revisar'}</span></summary>
+      <div class="cf-leg small"><p><b>Para que serve:</b> confere se o que está no sistema bate com os documentos.</p><ul>
+        <li><b>Pasta do Drive</b> — cole o link da pasta com os PDFs: o app mostra os contratos que estão na pasta e ainda não estão cadastrados.</li>
+        <li><b>Cadastro a revisar</b> — CNPJ de outra cidade, número de contrato repetido no mesmo órgão e dados diferentes dos PDFs (só nos contratos que não vieram da planilha de controle).</li>
+        <li><b>Arquivos sem contrato</b> — PDFs juntados que não estão ligados a nenhum contrato cadastrado.</li></ul></div>
+      <div class="btn-row"><input class="input" id="cfPasta" placeholder="https://drive.google.com/drive/folders/…" value="${esc(e.pastaContratos || '')}" style="flex:1;min-width:240px"><button class="btn ghost" id="cfOk">${icon('search')} Conferir a pasta</button></div>
       <div id="cfRes"></div>${Vinculos.avisoHtml(e)}${Consult.inconsHtml(e)}
-      ${soltos.length ? `<h4 class="sec">${soltos.length} arquivo(s) juntados sem contrato no sistema</h4><ul class="plain files">${soltos.map(d => `<li>${icon('file')} <a href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.arquivo || d.tipo || 'documento')}</a>${d.contrato ? ` <small class="muted">ligado a “${esc(d.contrato)}”, que não existe no cadastro</small>` : ''}</li>`).join('')}</ul>` : ''}</section>`;
+      ${soltos.length ? `<h4 class="sec">${soltos.length} arquivo(s) sem contrato no sistema</h4><ul class="plain files">${soltos.map(d => `<li>${icon('file')} <a href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.arquivo || d.tipo || 'documento')}</a>${d.contrato ? ` <small class="muted">ligado a “${esc(d.contrato)}”, que não existe no cadastro</small>` : ''}</li>`).join('')}</ul>` : ''}</details>`;
   },
   bindConferencia(host, e) {
     $('#vnRep', host)?.addEventListener('click', () => Vinculos.abrir(e, () => App.render(true)));
@@ -2590,15 +2603,15 @@ const Consult = {
     cs.forEach(c => {
       const pr = cidadeDe(c), rc = onlyDigits(c.cnpjTomador).length >= 8 ? C.porRaiz[raizCnpj(c)] : '';
       if (pr && rc && norm(pr) !== norm(rc)) out.push({ c, k: 'cnpj', txt: `O tomador é de <b>${esc(pr)}</b>, mas o CNPJ tomador (${esc(fmtDoc(c.cnpjTomador))}) é o de <b>${esc(rc)}</b> — por isso ele aparecia no grupo de ${esc(rc)}.`, acao: 'Apagar o CNPJ tomador (preencha o correto depois)', fix: { cnpjTomador: '' }, marcado: true });
-      const a = c.auditoria; if (!a || a.manual || a.alerta) return;
+      const a = c.auditoria; if (!a || a.manual || a.alerta || c.controle) return; // vigência e valor da planilha de controle são mais novos que o documento lido
       const vg = a.vigencia || {}, vl = a.valores || {};
       if (isISO(vg.fim) && isISO(c.fim) && vg.fim !== c.fim) out.push({ c, k: 'fim', txt: `Término no cadastro <b>${fmtDate(c.fim)}</b>, nos documentos <b>${fmtDate(vg.fim)}</b>.`, acao: `Usar o dos documentos (${fmtDate(vg.fim)})`, fix: { fim: vg.fim } });
       if (isISO(vg.inicio) && isISO(c.inicio) && vg.inicio !== c.inicio) out.push({ c, k: 'ini', txt: `Início no cadastro <b>${fmtDate(c.inicio)}</b>, nos documentos <b>${fmtDate(vg.inicio)}</b>.`, acao: `Usar o dos documentos (${fmtDate(vg.inicio)})`, fix: { inicio: vg.inicio } });
       const m1 = num(c.valorMensal), m2 = num(vl.mensal);
       if (m1 && m2 && Math.abs(m1 - m2) / Math.max(m1, m2) > 0.01) out.push({ c, k: 'val', txt: `Valor mensal no cadastro <b>${fmtMoney(m1)}</b>, nos documentos <b>${fmtMoney(m2)}</b> (valor inicial; aditivos e reajustes podem explicar a diferença).`, acao: `Usar o dos documentos (${fmtMoney(m2)})`, fix: { valorMensal: m2 } });
     });
-    const porNum = {}; cs.filter(ativo).forEach(c => { const n = Consult.numCt(c.numero); if (n) { const k = n + '|' + tomadorBase(c); (porNum[k] = porNum[k] || []).push(c); } }); // mesmo número no mesmo tomador
-    Object.entries(porNum).filter(([, l]) => l.length > 1).forEach(([k, l]) => { const n = k.split('|')[0]; out.push({ c: l[0], k: 'dup', txt: `O número <b>${esc(n)}</b> está em ${l.length} contratos: ${l.map(x => esc(x.codigo) + (x.tomador ? ' (' + esc(tomadorBase(x)) + ')' : '')).join(', ')}. Se forem o mesmo contrato, exclua o repetido; se forem de órgãos diferentes, ignore.`, acao: '' }); });
+    const porNum = {}; cs.filter(ativo).forEach(c => { const n = Consult.numCt(c.numero); if (n) { const k = n + '|' + norm(c.tomador || '').replace(/[^a-z0-9]+/g, ' ').trim(); (porNum[k] = porNum[k] || []).push(c); } }); // mesmo número no mesmo órgão
+    Object.entries(porNum).filter(([, l]) => l.length > 1).forEach(([k, l]) => { const n = k.split('|')[0]; out.push({ c: l[0], k: 'dup', txt: `O número <b>${esc(n)}</b> está em ${l.length} contratos do mesmo órgão: ${l.map(x => esc(x.codigo)).join(', ')} (${esc(l[0].tomador || '')}). Se forem o mesmo contrato, exclua o repetido.`, acao: '' }); });
     return out;
   },
   inconsHtml(e) {
@@ -2645,7 +2658,7 @@ const Consult = {
     if (semAb.length) setTimeout(() => { UI.toast(`${semAb.length} documento(s) comum(ns) juntado(s) (ex.: convenção coletiva). Defina para quais contratos vale.`, 'warn', 9000); (DocComum._auto ||= {})[semAb[0].id] = 1; DocComum.definir(e, semAb[0]); }, 1500);
     const k = Vinculos.conflitos(e), n = k.reduce((s, x) => s + x.outros.length, 0);
     const falta = e.pastaContratos && Session.remote ? await Consult.conferir(DB.get('empresas', e.id) || e, true) : null;
-    if (n || (falta && falta.length)) { $('#cfCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); UI.toast(`Conferência automática: ${[n && `${n} PDF(s) em contrato de outro número`, falta && falta.length && `${falta.length} contrato(s) da pasta ainda fora do sistema`].filter(Boolean).join(' · ')} — veja o quadro de conferência.`, 'warn', 10000); }
+    if (n || (falta && falta.length)) { UI.toast(`Conferência automática: ${[n && `${n} PDF(s) em contrato de outro número`, falta && falta.length && `${falta.length} contrato(s) da pasta ainda fora do sistema`].filter(Boolean).join(' · ')} — veja a Conferência na aba Documentos.`, 'warn', 10000); }
     else UI.toast(`Conferência automática: vínculos conferidos${falta ? ' e pasta do Drive completa' : ''}.`, 'ok', 5000);
   },
   arquivosHtml(e, c, dc) {
@@ -2816,7 +2829,7 @@ const Consult = {
     const venc12 = []; for (let i = 0; i < 12; i++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); const k = d.toISOString().slice(0, 7); venc12.push({ k, n: S.cs.filter(c => isISO(c.fim) && c.fim.slice(0, 7) === k).length }); }
     const achRisco = RISCOS.map((r, i) => ({ label: r, attr: `data-ach-r="${esc(r)}"`, value: S.achAbertos.filter(a => norm(a.risco) === norm(r)).length, color: ['var(--info)', 'var(--warning)', 'var(--serious)', 'var(--critical)'][i] }));
     const achArea = {}; S.achAbertos.forEach(a => achArea[a.area || 'Sem área'] = (achArea[a.area || 'Sem área'] || 0) + 1);
-    const ins = Consult.insights(S);
+    const ins = Consult.insights(S), cfP = Consult.confPend(e);
     const vazia = !S.cs.length && !empRecs('documentos', e.id).length;
     host.innerHTML = `${vazia ? `<div class="drop-hero">${icon('upload')}<div><b>Comece juntando os documentos da empresa</b><span>Arraste a pasta com os contratos, aditivos e a planilha de auditoria: o app guarda no Drive, lê com IA, liga cada arquivo ao contrato e monta o painel.</span></div><button class="btn primary" id="heroDocs">${icon('upload')} Juntar documentos</button></div>` : ''}
     <div class="kpis">
@@ -2829,8 +2842,7 @@ const Consult = {
       ${kpi('Achados em aberto', S.achAbertos.length, `${achRisco[2].value + achRisco[3].value} de risco alto/crítico`, achRisco[2].value + achRisco[3].value ? 'bad' : '', `#/empresa/${e.id}/achados`)}
       ${kpi('Postos contratados', fmtNum(S.postos), S.custoPrev ? 'custo previsto ' + fmtMoneyShort(S.custoPrev) + '/mês' : '', '', `#/empresa/${e.id}/maoDeObra`)}
     </div>
-    ${ins.length ? `<section class="card insight"><header><h2>${icon('sparkle')} Leitura do período</h2><span class="muted small">gerada automaticamente a partir dos dados</span></header><ul>${ins.map(i => `<li>${Consult.insHtml(i, true)}</li>`).join('')}</ul></section>` : ''}
-    ${Consult.conferenciaHtml(e)}
+    ${ins.length || cfP.total ? `<section class="card insight"><header><h2>${icon('sparkle')} Leitura do período</h2><span class="muted small">gerada automaticamente a partir dos dados</span></header><ul>${ins.map(i => `<li>${Consult.insHtml(i, true)}</li>`).join('')}${cfP.total ? `<li>${cfP.total} item(ns) da conferência documentos × cadastro a revisar. <a class="ins-ab" href="#/empresa/${e.id}/documentos">Ver em Documentos</a></li>` : ''}</ul></section>` : ''}
     <div class="seg-tabs"><span class="muted small">Indicadores econômico-financeiros:</span>${[['6', '6 meses'], ['12', '12 meses'], ['24', '24 meses'], ['all', 'Tudo']].map(([k, l]) => `<button class="${st.p === k ? 'on' : ''}" data-per="${k}">${l}</button>`).join('')}<span class="sp"></span><a class="link small" href="#/empresa/${e.id}/indicadores">${icon('edit')} Lançar indicadores</a></div>
     <div class="grid2">
       <section class="card"><header><h2>Receitas × custos</h2></header><div data-chart="rc"></div></section>
@@ -2847,7 +2859,6 @@ const Consult = {
       <section class="card"><header><h2>Situação das obrigações</h2></header>${segBar(S.obDist)}<h4 class="sec">Alertas</h4>${Views.alertasConsultoria(e.id)}</section>
     </div>`;
     $('#heroDocs', host)?.addEventListener('click', () => Docs.open(e));
-    Consult.bindConferencia(host, e);
     if (!AuditCons._fins?.[e.id]) { (AuditCons._fins ||= {})[e.id] = 1; AuditCons.completarFins(e).then(n => { if (n) { UI.toast(`${n} contrato(s) com término calculado (início + prazo).`, 'ok'); App.render(); } }).catch(() => {}); }
     const verAch = f => { Achados.st = { risco: 'todos', status: 'abertos', emp: e.id, area: '', busca: '', ...f }; Achados._rolar = 1; location.hash = '#/achados'; };
     $$('[data-ach-r]', host).forEach(x => x.onclick = () => verAch({ risco: x.dataset.achR }));
