@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.40.1';
+const APP_VERSAO = '1.40.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.40.3', data: '30/11/2026', itens: ['CCT: a sigla do sindicato na planilha (ex.: SINDILIMPE/ES) passa a ser reconhecida no nome por extenso da convenção (Sind. Trab. Empresas Asseio Cons. Limp.) — antes a CCT de asseio e conservação era descartada para todos os contratos.', 'CCT com base territorial só no estado ("ES", "Espírito Santo") passa a valer para os municípios desse estado.'] },
+  { numero: '1.40.2', data: '30/11/2026', itens: ['Leitura do período: novo alerta com os contratos sem o termo de contrato juntado (dados só da planilha), avisando os que estão sem vigência.', 'Sumário executivo: “contratos vigentes” informa quantos ficaram de fora por não ter vigência informada.'] },
   { numero: '1.40.1', data: '30/11/2026', itens: ['Contrato 634/2026 (cozinheiras, Santa Maria de Jetibá/ES): sindicato corrigido de SINDILIMPE/ES para SINTRAREFEIÇÃO/ES — a CCT de limpeza deixa de valer para ele.'] },
   { numero: '1.40.0', data: '30/11/2026', itens: ['Relatório › Repactuação por CCT: legenda automática para cada convenção juntada — número, abrangência local, categoria e atividades, sindicatos, data-base, vigência e reajuste previsto — e a situação dos contratos caso a caso, com o fundamento (já incluída no preço, cabe pedir agora, pedida e em andamento, concedida, preclusa) e a próxima repactuação.', '“CCT vigente na proposta” passa a “Já incluída no preço”, com a CCT e o reajuste que já estão na proposta; anos anteriores ao contrato mostram “contrato de AAAA”.', 'Nova coluna “Próxima repactuação”: convenção, data-base e até quando pedir (fim da vigência atual), além das que estão em andamento.', 'Contratos de outra categoria (ex.: cozinheiras) aparecem como “Não se aplica”/“CCT não juntada”; lista dos contratos sem CCT juntada, por sindicato.'] },
   { numero: '1.39.4', data: '30/11/2026', itens: ['Quadro comparativo: o valor global acompanha o valor mensal — quando vale o mensal do contrato, o global também é o do contrato.'] },
@@ -2834,6 +2836,8 @@ const Consult = {
     if (expir.length) out.push(comLista(`${expir.length} contrato(s) com vigência expirada sem registro de prorrogação ou encerramento.`, expir.map(c => item(c) + ` · venceu em ${fmtDate(c.fim)}`)));
     { const pd = S.cs.map(c => ({ c, p: AuditCons.docPend(c) })).filter(x => x.p && !x.p.juntado), g = {}; pd.forEach(x => (g[x.p.doc] = g[x.p.doc] || []).push(x.c));
       if (pd.length) out.push(comLista(`${pd.length} contrato(s) com vigência dependente de documento pendente de juntada: ${Object.entries(g).map(([d, l]) => `${d} (${l.length})`).join('; ')}.`, Object.entries(g).flatMap(([d, l]) => l.map(c => item(c) + ' · falta: ' + d)))); }
+    { const sc = S.cs.filter(c => !DocComum.doContrato(c).some(d => !DocComum.ehComum(d))); // nem o termo de contrato foi juntado
+      if (sc.length) out.push(comLista(`${sc.length} contrato(s) sem o termo de contrato juntado — vigência, valores e sindicato vêm só da planilha${sc.some(c => !isISO(c.fim) && !contratoAtivo(c)) ? '; os sem vigência informada não entram na contagem de vigentes' : ''}.`, sc.map(c => item(c) + ' · falta: termo de contrato' + (isISO(c.fim) ? '' : ' · vigência não informada')))); }
     { const ap = S.cct.filter(x => x.K.pedida !== 'sim' && x.K.imp > 0);
       if (ap.length) out.push(comLista(`${ap.length} contrato(s) com repactuação pela nova convenção coletiva ainda não pedida: impacto estimado de ${fmtMoney(ap.reduce((s, x) => s + x.K.imp, 0))}/mês.`, ap.map(x => item(x.c) + ` · +${fmtMoney(x.K.imp)}/mês`))); }
     out.push(...Controle.insights(S.cs, item, comLista));
@@ -3144,7 +3148,7 @@ const Report = {
     if (o.secs.has('sumario')) {
       const ins = Consult.insights(S);
       sec.push(`<section>${H('Sumário executivo')}
-      <div class="r-kpis"><div><b>${S.at.length}/${S.cs.length}</b><span>contratos vigentes</span></div><div><b>${S.carteira ? fmtMoneyShort(S.carteira) : '—'}</b><span>carteira mensal conhecida</span></div><div><b>${fmtPct(S.compl)}</b><span>completude documental</span></div><div><b>${fmtPct(S.conf)}</b><span>conformidade das obrigações</span></div><div><b>${S.achAbertos.length}</b><span>achados em aberto</span></div><div><b>${S.venc.length}</b><span>contratos vencendo em 90 dias</span></div>${S.cct.length ? `<div><b>${fmtMoneyShort(S.cct.reduce((s, x) => s + x.K.imp, 0))}</b><span>repactuação estimada pela CCT (por mês)</span></div>` : ''}</div>
+      <div class="r-kpis"><div><b>${S.at.length}/${S.cs.length}</b><span>contratos vigentes${(n => n ? ` (${n} sem vigência informada)` : '')(S.cs.filter(c => !isISO(c.fim) && !contratoAtivo(c)).length)}</span></div><div><b>${S.carteira ? fmtMoneyShort(S.carteira) : '—'}</b><span>carteira mensal conhecida</span></div><div><b>${fmtPct(S.compl)}</b><span>completude documental</span></div><div><b>${fmtPct(S.conf)}</b><span>conformidade das obrigações</span></div><div><b>${S.achAbertos.length}</b><span>achados em aberto</span></div><div><b>${S.venc.length}</b><span>contratos vencendo em 90 dias</span></div>${S.cct.length ? `<div><b>${fmtMoneyShort(S.cct.reduce((s, x) => s + x.K.imp, 0))}</b><span>repactuação estimada pela CCT (por mês)</span></div>` : ''}</div>
       ${ins.length ? `<h3>Leitura do período</h3><ul>${ins.map(i => `<li>${Consult.insHtml(i)}</li>`).join('')}</ul>` : ''}</section>`);
     }
     if (o.secs.has('carteira')) sec.push(`<section>${H('Carteira de contratos')}<p>${S.cs.length} contrato(s) cadastrados; ${S.at.length} vigentes; ${S.cs.filter(semVigencia).length} sem data de término identificada; ${S.expir.length} com vigência expirada sem registro de prorrogação.</p>
@@ -4020,7 +4024,9 @@ const DocComum = {
     if (!info) return { ok: null, motivo: '' };
     const a = c.auditoria || {}, cidade = ((tomadorBase(c).match(/^Munic[ií]pio de (.+)$/) || [])[1] || '').replace(/\/[A-Z]{2}$/, '');
     const base = (info.baseTerritorial || []).map(norm).join(' | '), ufC = DocComum.ufContrato(c);
-    const estadoTodo = /todo o estado|estado (do|de|da)|todos os municipios/.test(base), ufB = DocComum.ufDe((info.baseTerritorial || []).join(' '), true);
+    // base só com o estado ("ES", "Espírito Santo", "Espírito Santo (ES)") = o estado todo
+    const soEstado = x => { let r = norm(x); const u = DocComum.ufDe(x, true); if (!u) return false; r = r.replace(new RegExp('\\b(' + u.toLowerCase() + '|' + DocComum.UFS[u] + ')\\b', 'g'), ' '); return !r.replace(/\b(estado|do|de|da|em|no|na|todo|o|abrangencia|territorial)\b/g, ' ').replace(/[^a-z]/g, ''); };
+    const estadoTodo = /todo o estado|estado (do|de|da)|todos os municipios/.test(base) || ((info.baseTerritorial || []).length > 0 && info.baseTerritorial.every(soEstado)), ufB = DocComum.ufDe((info.baseTerritorial || []).join(' '), true);
     if (estadoTodo && !base.includes(norm(cidade || '#'))) {
       if (!ufC) return { ok: null, motivo: 'CCT de todo o estado — não identifiquei o estado deste contrato; confira', cobertas: [], fora: [] };
       if (ufB && ufB !== ufC) return { ok: false, motivo: `contrato em ${ufC}, CCT de ${ufB}`, cobertas: [], fora: [] };
@@ -8037,9 +8043,15 @@ const Controle = {
   /** o sindicato da planilha é o da CCT? (true/false; null se não der para saber) */
   mesmoSind(c, info) {
     const tk = t => new Set(norm(t).split(/[^a-z0-9]+/).filter(w => w.length > 4 && !/^(sindicato|trabalhadores|empresas|estado|espirito|santo|servicos|empregados)$/.test(w)));
-    const a = tk(c.sindicato), b = tk([info.sindicatoLaboral, info.sindicatoPatronal].join(' '));
-    if (!a.size || !b.size) return null; return [...a].some(w => b.has(w));
+    const txt = norm([info.sindicatoLaboral, info.sindicatoPatronal, info.categoria, info.atividades, ...(info.funcoes || []).map(f => f.funcao || f.nome || f)].filter(x => typeof x === 'string').join(' '));
+    const a = tk(c.sindicato), b = tk(txt); if (!a.size || !b.size) return null;
+    if ([...a].some(w => b.has(w))) return true;
+    // a planilha costuma trazer a sigla (SINDILIMPE/ES) e a convenção o nome por extenso (Sind. Trab. Empresas Asseio Cons. Limp.)
+    const conhecida = [...a].map(w => Controle.SIGLAS[w]).filter(Boolean);
+    if (!conhecida.length) return null; // sigla desconhecida: não descarta a convenção
+    return conhecida.some(rs => rs.some(r => txt.includes(r)));
   },
+  SIGLAS: { sindilimpe: ['asseio', 'limpeza', 'limp ', 'conservac'], sintrarefeicao: ['refeic', 'aliment', 'cozinh'], seaces: ['asseio', 'conservac'], sindiprest: ['prestac', 'prestador'], stealmoiac: ['locac', 'mao de obra', 'mao-de-obra'] },
   mesBase(c, info) {
     const m = Controle.MESES.findIndex(x => norm(String(c.mesBase || '')).startsWith(norm(x)));
     if (m >= 0) return m; const d = info?.dataBase; return isISO(d) ? +d.slice(5, 7) - 1 : -1;
