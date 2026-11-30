@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.35.3';
+const APP_VERSAO = '1.36.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.36.0', data: '30/11/2026', itens: ['Tabela com vários contratos (ex.: “Planilha de Repactuação”): a IA reconhece a tabela e lê cada linha; o documento vira documento comum (aparece em “Arquivos no Drive” de cada contrato da tabela) e nunca cria contrato falso. A conferência “Tabela de contratos × app” liga cada linha ao contrato e lança o valor repactuado, os retroativos, as notas fiscais e o pagamento (pago / em aberto).', 'Contrato: quadro dos retroativos com nota fiscal e situação do pagamento; o card “Reajuste / repactuação” usa também a planilha de controle (CCT concedida, instrumento, data e próxima data-base).', 'Relatório de auditoria: seção “Retroativos de repactuação: pagos e em aberto” e cobrança dos valores em aberto no plano de ação.'] },
   { numero: '1.35.3', data: '30/11/2026', itens: ['Relatório de auditoria → Analisar: pula os contratos que ainda não têm documento juntado (ex.: os criados pela planilha de controle); o contador mostra quantos estão nessa situação.'] },
   { numero: '1.35.2', data: '30/11/2026', itens: ['A conferência saiu do Painel e foi para a aba Documentos, com novo nome (“Conferência: documentos × cadastro”) e legenda explicando para que serve; no Painel fica só um aviso na Leitura do período quando há algo a revisar.', 'Cadastro a revisar: número repetido só conta no mesmo órgão; vigência e valor vindos da planilha de controle não são mais comparados com documento antigo; CCT, ata e edital não aparecem como “arquivo sem contrato”.'] },
   { numero: '1.35.1', data: '30/11/2026', itens: ['Planilha de controle × app: quando o mesmo nº de contrato aparece em órgãos diferentes (ex.: 002/2024), o app agora casa pelo órgão, pela cidade e pelo estado, e não pelo primeiro que encontra.', 'Reconhece nºs escritos de outro jeito (ex.: “PJ-023/2026”, “153/PMCSA-SME/2026”), o estado da Paraíba e a cidade completa (ex.: Vitória de Santo Antão/PE).'] },
@@ -2517,6 +2518,7 @@ const Consult = {
       ${coll === 'documentos' ? DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}<section class="card flush" id="dt"></section>`;
     if (coll === 'documentos') Consult.bindConferencia(host, e);
     $$('[data-dcom]', host).forEach(b => b.onclick = () => DocComum.definir(e, DB.get('documentos', b.dataset.dcom)));
+    $$('[data-tcab]', host).forEach(b => b.onclick = () => TabelaCt.abrir(e, DB.get('documentos', b.dataset.tcab)));
     const open = r => coll === 'contratos' ? Consult.contrato360(e, r) : UI.editRecord(coll, r, { ctx });
     dataTable($('#dt'), { id: coll + e.id, rows, schema: sc, filters, sortDefault: coll === 'documentos' ? 'createdAt' : sc.key || (sc.fields.some(f => f.k === 'contrato') ? 'contrato' : null), sortDir: coll === 'documentos' ? -1 : 1, onOpen: open, actions: `<button class="btn primary sm" id="dtNew">${icon('plus')} Novo</button>`, emptyMsg: `Nenhum registro em ${sc.titulo}. Use “Novo” ou importe a planilha.` });
     $('#dtNew').onclick = () => {
@@ -2553,7 +2555,7 @@ const Consult = {
     const eAd = d => (d.pecas || []).length ? (d.pecas || []).some(x => /aditivo|apostil/i.test(x.tipo || '')) : /aditivo|apostil/i.test((d.tipo || '') + ' ' + (d.arquivo || ''));
     const temPeca = (d, re) => (d.pecas || []).some(x => re.test(x.tipo || ''));
     const eCt = d => temPeca(d, /^contrato/i) || (!eAd(d) && /contrato/i.test(d.tipo || ''));
-    const lk = l.filter(d => d.link), ctOk = lk.some(eCt), adOk = lk.some(eAd), semLink = l.filter(d => !d.link && !Consult.cobertoPor(d, l)), cobertos = l.filter(d => Consult.cobertoPor(d, l));
+    const lk = l.filter(d => d.link && !DocComum.ehComum(d)), ctOk = lk.some(eCt), adOk = lk.some(eAd), semLink = l.filter(d => !d.link && !Consult.cobertoPor(d, l)), cobertos = l.filter(d => Consult.cobertoPor(d, l));
     const temAditivo = adOk || l.some(eAd) || (c.aditivos && !isGap(c.aditivos) && /aditivo/i.test(c.aditivos));
     const msgs = [];
     if (!l.length) msgs.push('Nenhum documento deste contrato no app: junte o contrato principal e, se houver, os aditivos.');
@@ -2655,7 +2657,7 @@ const Consult = {
   },
   /** logo depois de juntar documentos: verifica vínculos e confere com a pasta, mostrando o resultado */
   async posJuntada(e) {
-    const semAb = DocComum.semAbrangencia(e).filter(d => Date.now() - new Date(d.createdAt || 0) < 36e5);
+    const semAb = DocComum.semAbrangencia(e).filter(d => Date.now() - new Date(d.createdAt || 0) < 36e5 && !(d.tabela || []).length && !/controle de contratos/i.test(d.tipo || ''));
     if (semAb.length) setTimeout(() => { UI.toast(`${semAb.length} documento(s) comum(ns) juntado(s) (ex.: convenção coletiva). Defina para quais contratos vale.`, 'warn', 9000); (DocComum._auto ||= {})[semAb[0].id] = 1; DocComum.definir(e, semAb[0]); }, 1500);
     const k = Vinculos.conflitos(e), n = k.reduce((s, x) => s + x.outros.length, 0);
     const falta = e.pastaContratos && Session.remote ? await Consult.conferir(DB.get('empresas', e.id) || e, true) : null;
@@ -2695,12 +2697,12 @@ const Consult = {
   grupoOpts(e) { const cs = empRecs('contratos', e.id), ufs = [...new Set(cs.map(DocComum.ufContrato).filter(Boolean))].sort(); return `${ufs.length > 1 ? `<optgroup label="Por estado">${ufs.map(u => `<option value="UF:${u}">Contratos em ${u} (${cs.filter(c => DocComum.ufContrato(c) === u).length})</option>`).join('')}</optgroup>` : ''}<optgroup label="Por tomador">${[...new Set(cs.map(tomadorBase))].sort().map(g => `<option>${esc(g)}</option>`).join('')}</optgroup>`; },
   /** renovação e repactuação por CCT/ano (dados da planilha de controle) no contrato */
   controleHtml(c) {
-    if (!c.controle && !(c.repact || []).length) return '';
+    if (!c.controle && !(c.repact || []).length) return c.retro ? `<h4 class="sec">Repactuação e retroativos</h4>${TabelaCt.html(c)}` : '';
     const R = Controle.renov(c), anos = [...new Set([...Controle.ANOS(), ...(c.repact || []).map(r => +r.ano)])].sort();
     return `<h4 class="sec">Renovação e repactuação <small class="muted">· planilha de controle${c.controle?.em ? ' de ' + fmtDateTime(c.controle.em) : ''}</small></h4>
       <div class="ct-box">${R ? `<div><span class="pill ${R.cls}">${esc(R.rot)}</span> <small class="muted">${isISO(c.fim) ? `vigência atual até ${fmtDate(c.fim)}` : ''}${isISO(c.vigTotalFim) ? ` · vigência total até ${fmtDate(c.vigTotalFim)}` : ''}${R.prev ? ` · pedir renovação até ${fmtDate(R.prev)}` : ''}${isISO(c.renovEnvio) ? ` · pedido enviado em ${fmtDate(c.renovEnvio)}` : ''}</small></div>` : ''}
       <div class="table-wrap"><table class="mini"><thead><tr><th>CCT</th><th>Situação</th><th>Instrumento</th><th>Data</th><th class="r">Retroativo</th><th>Registro na planilha</th></tr></thead><tbody>${anos.map(a => { const r = Controle.rp(c, a); return `<tr><td>${a}</td><td>${Controle.pill(r)}</td><td>${r ? esc(r.instrumento || '—') : '—'}</td><td>${r && r.data ? esc(fmtDate(r.data)) : '—'}</td><td class="r">${r && r.retroativo ? esc(fmtMoney(r.retroativo)) : '—'}</td><td class="small muted">${r ? esc(r.texto.slice(0, 160)) : ''}</td></tr>`; }).join('')}</tbody></table></div>
-      ${c.sindicato || c.mesBase || c.contatos ? `<small class="muted">${[c.sindicato && 'Sindicato: ' + c.sindicato, c.mesBase && 'mês-base: ' + c.mesBase, c.contatos && 'contatos: ' + c.contatos].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</div>`;
+      ${c.sindicato || c.mesBase || c.contatos ? `<small class="muted">${[c.sindicato && 'Sindicato: ' + c.sindicato, c.mesBase && 'mês-base: ' + c.mesBase, c.contatos && 'contatos: ' + c.contatos].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</div>${TabelaCt.html(c)}`;
   },
   contrato360(e, c) {
     const volta = () => Consult.contrato360(e, DB.get('contratos', c.id) || c);
@@ -3727,6 +3729,7 @@ const Docs = {
     const igual = (f, a, b) => { if (f.type === 'money') return Math.abs((num(a) || 0) - (num(b) || 0)) < 0.01; if (f.type === 'date') return parseDate(a) === parseDate(b); if (f.type === 'doc') return onlyDigits(a) === onlyDigits(b); return norm(a) === norm(b); };
     const card = (r, i) => {
       // convenção coletiva, ata de registro de preços, edital: não é contrato — nunca cria contrato novo; a abrangência é definida depois
+      if (TabelaCt.eh(r.ia) && !r._comum) { r._comum = r._tabela = true; r.ia.tipo = 'Controle de contratos (tabela)'; r.contrato = ''; r.sugestao = ''; }
       if (r.ia && (/\bcct\b|conven[cç][aã]o[- _]coletiva|acordo[- _]coletivo/i.test(r.nome) || DocComum.ehComum({ tipo: r.ia.tipo, arquivo: r.nome })) && !r._comum) {
         r._comum = true; if (/^contrato/i.test(r.ia.tipo || '') && /\bcct\b|conven/i.test(r.nome)) r.ia.tipo = 'Convenção coletiva de trabalho'; r.contrato = ''; r.sugestao = ''; }
       const c = cs.find(x => x.codigo === r.contrato), ia = r.ia || {};
@@ -3751,6 +3754,7 @@ const Docs = {
         <header>${icon(ehAditivo ? 'edit' : 'file')}<div><b>${esc(r.nome)}</b><small>${esc(ia.tipo || 'Documento')}${ia.numeroAditivo ? ' · ' + esc(ia.numeroAditivo) : ''}${ia.paginas ? ' · ' + ia.paginas + ' pág.' : ''}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">abrir no Drive</a>` : ''}</small></div>
           <select data-c="${i}"><option value="__novo">+ Criar novo contrato</option><option value="__nenhum" ${r._comum ? 'selected' : ''}>Só registrar o documento (sem contrato)</option>${cs.map(x => `<option value="${esc(x.codigo)}" ${x.codigo === r.contrato ? 'selected' : ''}>${esc(x.codigo)} · ${esc((x.unidade || x.grupo || '').slice(0, 50))}${x.codigo === r.sugestao ? ' (sugestão incerta)' : ''}</option>`).join('')}</select></header>
         <p class="small t-warn" data-w="${i}">${Docs.aviso(e, r, r.contrato)}</p>
+        ${r._tabela ? `<div class="notice soft">${icon('list')}<div><b>Tabela com ${r.ia.tabelaContratos.length} contratos.</b> Não é de um contrato só: depois de aplicar, o app abre a conferência da tabela para ligar o documento a cada contrato e lançar o valor repactuado, os retroativos e os pagamentos.</div></div>` : ''}
         ${r.sugestao ? `<p class="small t-warn">${icon('alert')} <b>Ligação incerta:</b> o único contrato parecido é ${esc(r.sugestao)}, mas só pelo nome${Docs.numDoc(r.nome, r.ia) ? ` (o PDF é o nº ${esc(Docs.numDoc(r.nome, r.ia))})` : ''}. Por segurança vai como <b>contrato novo</b>; escolha ${esc(r.sugestao)} no seletor só se tiver certeza.</p>` : r.incerto ? `<p class="small t-warn">${icon('alert')} <b>Ligação incerta</b> (só por semelhança de nome): confira se ${esc(r.contrato)} é mesmo o contrato deste documento.</p>` : ''}
         <p class="muted small">${r.contrato ? `Ligado a <b>${esc(r.contrato)}</b> por ${esc(r.por)}.` : r.sugestao ? '' : 'Não encontrei um contrato correspondente — escolha um ou crie um novo.'}${r.iaErro && r.fileId ? ` <button type="button" class="btn ghost xs" data-reler="${i}">${icon('sync')} Ler de novo com a IA</button>` : ''}${r.iaErro ? ` <span class="t-bad">A IA não conseguiu ler: ${esc(r.iaErro)}</span>` : ''}</p>
         ${linhas ? `<table class="mini revt"><thead><tr><th></th><th>Campo</th><th>No cadastro</th><th>No documento</th></tr></thead><tbody>${linhas}</tbody></table>` : (r.ia ? '<p class="muted small">Os dados do documento conferem com o cadastro.</p>' : '')}
@@ -3818,7 +3822,9 @@ const Docs = {
       UI.closeModal();
       UI.toast(`Aplicado: ${saves.contratos.length} contrato(s), ${saves.documentos.length} documento(s), ${saves.maoDeObra.length} posto(s), ${saves.obrigacoes.length} obrigação(ões), ${saves.achados.length} achado(s).`, 'ok', 7000);
       App.render();
-      setTimeout(() => Consult.posJuntada(e), 400);
+      const tabs = res.filter(r => r._tabela && $(`[data-c="${res.indexOf(r)}"]`, m)?.value === '__nenhum');
+      const prox = () => { const r = tabs.shift(); if (!r) return setTimeout(() => Consult.posJuntada(e), 400); const d = empRecs('documentos', e.id).filter(x => x.arquivo === r.nome).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0]; if (!d) return prox(); DB.save('documentos', { ...d, tabela: r.ia.tabelaContratos.filter(l => l && l.numero) }).then(() => TabelaCt.conciliar(e, DB.get('documentos', d.id) || d, r.ia.tabelaContratos.filter(l => l && l.numero), prox)); };
+      setTimeout(prox, 300);
     };
   }
 };
@@ -3897,7 +3903,7 @@ const Vinculos = {
  * O documento continua ligado a um contrato (campo "contrato"), e "valePara" estende a outros:
  * { tipo: 'tomador', grupo: 'Município de X' } ou { tipo: 'lista', contratos: ['GT-001', …] }. */
 const DocComum = {
-  ehComum: d => /conven[cç][aã]o coletiva|\bcct\b|acordo coletivo|diss[ií]dio|ata de registro|\barp\b|\bedital\b/i.test((d.tipo || '') + ' ' + (d.arquivo || '')),
+  ehComum: d => (d.tabela || []).length > 1 || /conven[cç][aã]o coletiva|\bcct\b|acordo coletivo|diss[ií]dio|ata de registro|\barp\b|\bedital\b|controle de contratos/i.test((d.tipo || '') + ' ' + (d.arquivo || '')),
   vale(d, c) {
     const v = d.valePara;
     // abrangência definida (tomador ou lista): vale só para esses — inclusive o contrato a que o arquivo foi juntado
@@ -4152,7 +4158,7 @@ const DocComum = {
   avisoHtml(e) {
     const sem = DocComum.semAbrangencia(e), com = empRecs('documentos', e.id).filter(d => d.valePara);
     if (!sem.length && !com.length) return '';
-    return `<div class="notice ${sem.length ? 'warn' : 'soft'}">${icon(sem.length ? 'alert' : 'file')}<div><b>Documentos comuns a vários contratos</b> (convenção coletiva, ata de registro de preços, edital):<ul class="plain dc-av">${[...sem, ...com].map(d => `<li>${icon('file')} ${esc(d.arquivo || d.tipo || 'documento')} — <span class="${d.valePara ? '' : 't-warn'}">${d.valePara ? 'vale para ' + esc(DocComum.rotulo(d)) : 'ligado só ao ' + esc(d.contrato || '—')}</span> <button type="button" class="link small" data-dcom="${esc(d.id)}">Definir abrangência</button></li>`).join('')}</ul></div></div>`;
+    return `<div class="notice ${sem.length ? 'warn' : 'soft'}">${icon(sem.length ? 'alert' : 'file')}<div><b>Documentos comuns a vários contratos</b> (convenção coletiva, ata de registro de preços, edital, tabela de repactuação):<ul class="plain dc-av">${[...sem, ...com].map(d => `<li>${icon('file')} ${esc(d.arquivo || d.tipo || 'documento')} — <span class="${d.valePara ? '' : 't-warn'}">${d.valePara ? 'vale para ' + esc(DocComum.rotulo(d)) : 'ligado só ao ' + esc(d.contrato || '—')}</span> ${(d.tabela || []).length > 1 || /controle de contratos/i.test(d.tipo || '') ? `<button type="button" class="link small" data-tcab="${esc(d.id)}">Conferir a tabela</button>` : `<button type="button" class="link small" data-dcom="${esc(d.id)}">Definir abrangência</button>`}</li>`).join('')}</ul></div></div>`;
   }
 };
 /* =====================================================================
@@ -7210,7 +7216,26 @@ const AuditCons = {
     const ok = x => x && !/^n[ãa]o identificado$/i.test(String(x));
     let prox = isISO(R.proximo) ? R.proximo : null;
     if (!prox && preve === 'Sim') { const base = ult || (isISO(V.ini) ? V.ini : null); if (base) { const d = new Date(base + 'T12:00:00'); d.setFullYear(d.getFullYear() + 1); prox = d.toISOString().slice(0, 10); } }
-    return { preve, houve, ult, quando: ult ? fmtDate(ult) : hx.map(x => x.detalhe).filter(ok).join('; '), prox, indice: ok(R.indice) ? R.indice : '', dataBase: ok(R.dataBase) ? R.dataBase : '', ref: xs.map(x => x.ref).filter(Boolean)[0] || '', base: ult ? 'último reajuste' : 'início do contrato' };
+    const out = { preve, houve, ult, quando: ult ? fmtDate(ult) : hx.map(x => x.detalhe).filter(ok).join('; '), prox, indice: ok(R.indice) ? R.indice : '', dataBase: ok(R.dataBase) ? R.dataBase : '', ref: xs.map(x => x.ref).filter(Boolean)[0] || '', base: ult ? 'último reajuste' : 'início do contrato' };
+    return AuditCons.reajPlanilha(c, out);
+  },
+  /** completa o card com a planilha de controle (repactuação por CCT/ano) quando a IA não identificou */
+  reajPlanilha(c, out) {
+    const rp = (c.repact || []).slice().sort((a, b) => +a.ano - +b.ano), conc = rp.filter(r => r.situacao === 'Concedido');
+    if (!rp.length && !c.mesBase && !c.retro) return out;
+    if (out.preve !== 'Sim') { out.preve = 'Sim'; out.fonte = 'planilha de controle'; }
+    if (conc.length && out.houve !== 'Sim') {
+      const u = conc[conc.length - 1]; out.houve = 'Sim';
+      out.quando = `CCT ${u.ano}${u.instrumento ? ' — ' + u.instrumento : ''}${isISO(u.data) ? ', ' + fmtDate(u.data) : ''}`;
+      if (isISO(u.data) && (!out.ult || u.data > out.ult)) out.ult = u.data;
+    }
+    const MES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'], mi = MES.indexOf(norm(String(c.mesBase || '').split(/[\/,\s]/)[0]));
+    if (mi >= 0 && (!out.prox || out.fonte)) { // repactuação por CCT: próxima data-base da categoria
+      const h = new Date(), d = new Date(h.getFullYear(), mi, 1, 12); if (d.toISOString().slice(0, 10) <= todayISO() && rp.some(r => +r.ano === h.getFullYear() && r.situacao === 'Concedido')) d.setFullYear(d.getFullYear() + 1);
+      out.prox = d.toISOString().slice(0, 10); out.base = 'reajuste pela CCT (data-base em ' + MES[mi].replace('marco', 'março') + ')'; out.dataBase = out.dataBase || String(c.mesBase).toLowerCase();
+    }
+    if (!out.indice && c.sindicato) out.indice = 'CCT ' + c.sindicato;
+    return out;
   },
   /** card de vigência (substitui o indicador antigo) */
   vigKpi(c) {
@@ -7691,7 +7716,7 @@ const Controle = {
 
   /* ---------- relatório ---------- */
   relatorio(cs, H, tbl, ct) {
-    const T = Controle.stats(cs); if (!T.comCtrl) return [];
+    const T = Controle.stats(cs); if (!T.comCtrl && !cs.some(c => c.retro)) return [];
     const anos = Controle.ANOS(), sec = [], ord = l => l.slice().sort((a, b) => String(a.c.fim || '9').localeCompare(String(b.c.fim || '9')));
     const cols = c => [...ct(c)];
     // vigência e renovação
@@ -7706,8 +7731,15 @@ const Controle = {
       ${tbl(['Situação', ...anos.map(a => 'CCT ' + a)], [...new Set(anos.flatMap(a => Object.keys(cont(a))))].sort().map(s => [esc(s), ...anos.map(a => cont(a)[s] || '—')]), 'small')}
       <p>Retroativos registrados na planilha: <b>${esc(fmtMoney(T.retro))}</b> (soma dos valores informados como retroativo).</p>
       ${tbl(['Contrato', 'Órgão / unidade', 'Sindicato / mês-base', ...anos.map(a => 'CCT ' + a)], comRp.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [...cols(c), `${v0(c.sindicato)}<br><small>${v0(c.mesBase)}</small>`, ...anos.map(a => { const r = Controle.rp(c, a); return r ? `<b>${esc(r.situacao)}</b>${r.instrumento ? '<br><small>' + esc(r.instrumento) + '</small>' : ''}${r.data ? '<br><small>' + esc(fmtDate(r.data)) + '</small>' : ''}${r.retroativo ? '<br><small>retroativo ' + esc(fmtMoney(r.retroativo)) + '</small>' : ''}` : '—'; })]), 'small')}</section>`);
+    // retroativos (tabela de repactuação juntada): o que já foi pago e o que está em aberto
+    const comRt = cs.filter(c => c.retro && (c.retro.retroativos || []).length), abT = comRt.reduce((s, c) => s + TabelaCt.emAberto(c.retro), 0), totT = comRt.reduce((s, c) => s + c.retro.retroativos.reduce((a, r) => a + (num(r.valor) || 0), 0), 0);
+    if (comRt.length) sec.push(`<section>${H('Retroativos de repactuação: pagos e em aberto')}
+      <div class="r-kpis"><div><b>${esc(fmtMoneyShort(totT))}</b><span>retroativos lançados</span></div><div><b>${esc(fmtMoneyShort(totT - abT))}</b><span>pagos</span></div><div><b>${esc(fmtMoneyShort(abT))}</b><span>em aberto</span></div><div><b>${comRt.filter(c => TabelaCt.emAberto(c.retro) > 0).length}</b><span>contratos com valor a receber</span></div></div>
+      <p>Fonte: ${esc([...new Set(comRt.map(c => c.retro.arquivo).filter(Boolean))].join(', ') || 'tabela de repactuação')} — valor repactuado, notas fiscais emitidas e data de pagamento de cada retroativo.</p>
+      ${tbl(['Contrato', 'Órgão / unidade', 'CCT', 'Valor mensal repactuado', 'Retroativos (NF)', 'Em aberto', 'Situação'], comRt.slice().sort((a, b) => TabelaCt.emAberto(b.retro) - TabelaCt.emAberto(a.retro)).map(c => [...cols(c), v0(c.retro.competencia), c.retro.encerrado ? 'encerrado' : v0(fmtMoney(c.retro.valorMensal)), c.retro.retroativos.map(r => `${esc(fmtMoney(r.valor))}${r.nf ? ' <small>(' + esc(r.nf) + ')</small>' : ''}${isISO(r.pagamento) ? ` <small>pago ${esc(fmtDate(r.pagamento))}</small>` : ' <small><b>em aberto</b></small>'}`).join('<br>'), TabelaCt.emAberto(c.retro) ? `<b>${esc(fmtMoney(TabelaCt.emAberto(c.retro)))}</b>` : '—', v0(c.retro.status)]), 'small')}</section>`);
     // riscos e plano de ação
     const acoes = [];
+    comRt.filter(c => TabelaCt.emAberto(c.retro) > 0).forEach(c => acoes.push([c, 'Médio', `Retroativo de repactuação em aberto: ${fmtMoney(TabelaCt.emAberto(c.retro))} (${c.retro.retroativos.filter(r => !isISO(r.pagamento)).map(r => r.nf).filter(Boolean).join(', ') || 'sem NF informada'})`, 'Cobrar o pagamento junto ao órgão (empenho/liquidação) e acompanhar até a quitação.', '—']));
     T.venc.forEach(({ c, r }) => acoes.push([c, 'Alto', `Vigência vencida em ${fmtDate(c.fim)}${/solicitada/.test(r.rot) ? ' — renovação solicitada, sem termo aditivo registrado' : ' — sem pedido de renovação'}`, 'Confirmar a prorrogação com o órgão (termo aditivo) ou formalizar o encerramento; sem cobertura contratual, os serviços prestados ficam sem lastro.', 'Imediato']));
     T.R.filter(x => x.r.ultima).forEach(({ c }) => acoes.push([c, 'Alto', `Vigência total no limite (${fmtDate(c.vigTotalFim)})`, 'Acompanhar a nova licitação/contratação e planejar a desmobilização ou a transição.', fmtDate(c.fim)]));
     T.aten.filter(x => !x.r.ultima).forEach(({ c, r }) => acoes.push([c, r.dias <= 60 ? 'Alto' : 'Médio', `Vence em ${fmtDate(c.fim)} (${r.dias} dias) sem pedido de renovação registrado`, 'Enviar o pedido de renovação/prorrogação ao órgão e registrar a data de envio.', fmtDate(r.prev)]));
@@ -7721,3 +7753,93 @@ const Controle = {
   }
 };
 const v0 = x => x ? esc(x) : '—';
+
+/* =====================================================================
+   TABELA COM VÁRIOS CONTRATOS (ex.: "Planilha de Repactuação"/controle de
+   retroativos): não é de um contrato só. Vira documento comum (vale para os
+   contratos da tabela) e cada linha alimenta o contrato: valor repactuado,
+   retroativos, nota fiscal e pagamento (pago / em aberto).
+   linha: { orgao, numero, competencia, valorMensal, valorAnual, encerrado,
+            retroativos: [{ valor, nf, pagamento (AAAA-MM-DD ou null), periodo }], status }
+   ===================================================================== */
+const TabelaCt = {
+  eh: ia => ((ia && ia.tabelaContratos) || []).filter(l => l && l.numero).length > 1,
+  ALIAS: { seduc: 'educacao', see: 'educacao', gab: 'gabinete', sec: 'secretaria', ifpe: 'instituto' },
+  toks(t) { return new Set(norm(t).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !/^(de|da|do|das|dos|ct)$/.test(w)).map(w => TabelaCt.ALIAS[w] || w)); },
+  /** casa cada linha com um contrato: pelo nº e pelo órgão (sigla/nome); sem órgão parecido, só se sobrar um único candidato */
+  casar(e, linhas) {
+    const cs = empRecs('contratos', e.id), cand = [], R = linhas.map(x => ({ x, c: null }));
+    linhas.forEach((x, i) => {
+      const n = Consult.numCt(x.numero) || '', k = Controle.chave(x.numero), w = TabelaCt.toks(x.orgao);
+      // linha que cita uma cidade (ex.: PAULISTA) é de contrato municipal dessa cidade; sem cidade, contrato municipal perde ponto
+      const cid = cidadesTomador().lista.find(cd => { const p = [...TabelaCt.toks(cd)]; return p.length && p.every(z => w.has(z)); });
+      cand[i] = cs.filter(c => n && (Docs.numsDe(c).has(n) || Consult.numCt(c.numero) === n || (k && Controle.chave(c.numero) === k)))
+        .map(c => { const t = TabelaCt.toks([c.tomador, c.unidade, c.grupo].join(' ')), mun = /^munic|^prefeitura|^c[aâ]mara municipal/i.test(tomadorBase(c));
+          return { c, s: [...w].filter(z => t.has(z)).length + (cid && norm(c.tomador).includes(norm(cid)) ? 2 : 0) - (!cid && mun ? 1 : 0) }; });
+    });
+    const usados = new Set(), pares = cand.flatMap((l, i) => l.filter(p => p.s > 0).map(p => ({ i, ...p }))).sort((a, b) => b.s - a.s);
+    pares.forEach(p => { if (R[p.i].c || usados.has(p.c.id)) return; R[p.i].c = p.c; usados.add(p.c.id); });
+    R.forEach((r, i) => { // sem órgão parecido: só se sobrar um candidato e nenhuma outra linha pendente tiver o mesmo nº
+      if (r.c) return; const n = Consult.numCt(r.x.numero), livres = cand[i].filter(p => !usados.has(p.c.id));
+      if (livres.length === 1 && !R.some((o, j) => j !== i && !o.c && Consult.numCt(o.x.numero) === n)) { r.c = livres[0].c; usados.add(r.c.id); r.fraco = true; }
+    });
+    return R;
+  },
+  /** o mesmo contrato em duas linhas (ex.: LACEN 014/2024 com CCT 2025 e CCT 2026): junta numa só */
+  juntar(linhas) {
+    const out = [];
+    linhas.forEach(x => {
+      const n = Consult.numCt(x.numero), w = TabelaCt.toks(x.orgao), o = out.find(y => n && Consult.numCt(y.numero) === n && [...TabelaCt.toks(y.orgao)].some(z => w.has(z)));
+      if (!o) return out.push({ ...x, retroativos: (x.retroativos || []).slice() });
+      o.competencia = [...new Set([o.competencia, x.competencia].filter(Boolean).join('/').split('/'))].join('/');
+      if (num(x.valorMensal)) { o.valorMensal = x.valorMensal; o.valorAnual = x.valorAnual; } // a linha de baixo é a mais recente
+      o.retroativos = o.retroativos.concat(x.retroativos || []); o.status = [o.status, x.status].filter(Boolean).join(' · ');
+    });
+    return out;
+  },
+  emAberto: l => (l.retroativos || []).filter(r => num(r.valor) && !isISO(r.pagamento)).reduce((s, r) => s + num(r.valor), 0),
+  /** conferência: tabela × contratos do app; aplica no contrato e liga o documento aos contratos */
+  conciliar(e, d, linhas, depois) {
+    linhas = TabelaCt.juntar(linhas);
+    const R = TabelaCt.casar(e, linhas), cs = empRecs('contratos', e.id).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
+    const dif = (a, b) => num(a) && num(b) && Math.abs(num(a) - num(b)) / Math.max(num(a), num(b)) > .005;
+    const linha = (r, i) => { const x = r.x, c = r.c, tot = (x.retroativos || []).reduce((s, y) => s + (num(y.valor) || 0), 0), ab = TabelaCt.emAberto(x);
+      return `<tr><td><b>${esc(x.orgao || '—')}</b><br><small>${esc(x.numero || '')}${x.competencia ? ' · CCT ' + esc(x.competencia) : ''}</small></td>
+        <td><select data-tc="${i}" style="max-width:230px"><option value="">— não está no app —</option>${cs.map(k => `<option value="${esc(k.id)}" ${c && c.id === k.id ? 'selected' : ''}>${esc(k.codigo)} · ${esc((k.numero || '').slice(0, 14))} · ${esc(tomadorBase(k).slice(0, 34))}</option>`).join('')}</select>${r.fraco ? '<br><small class="t-warn">só pelo nº — confira</small>' : ''}</td>
+        <td class="r">${x.encerrado ? '<small>contrato encerrado</small>' : `${c && num(c.valorMensal) ? `<small class="muted">${esc(fmtMoney(c.valorMensal))} →</small><br>` : ''}<b>${esc(fmtMoney(x.valorMensal))}</b>${c && dif(c.valorMensal, x.valorMensal) ? `<br><label class="small"><input type="checkbox" data-tv="${i}" style="width:auto"> usar este</label>` : ''}`}</td>
+        <td class="r">${tot ? esc(fmtMoney(tot)) : '—'}${ab ? `<br><small class="t-warn">${esc(fmtMoney(ab))} em aberto</small>` : ''}</td><td class="small">${esc(x.status || '')}</td></tr>`; };
+    const nC = R.filter(r => r.c).length, ab = linhas.reduce((s, l) => s + TabelaCt.emAberto(l), 0);
+    const m = UI.modal({ title: 'Tabela de contratos × app', sub: esc(d.arquivo || 'documento'), wide: true, body: `
+      <div class="wz-kp"><div><b>${linhas.length}</b><span>contratos na tabela</span></div><div><b>${nC}</b><span>encontrados no app</span></div><div><b>${esc(fmtMoneyShort(ab))}</b><span>retroativos em aberto</span></div></div>
+      <p class="muted small">Confira o contrato de cada linha (corrija no seletor se precisar). Onde o valor mensal da tabela é diferente do app, marque “usar este” só se a tabela for a informação mais recente. Ao aplicar, o documento passa a valer para esses contratos (aparece em “Arquivos no Drive” de cada um) e cada contrato recebe o valor repactuado marcado, os retroativos, as notas fiscais e a situação do pagamento.</p>
+      <div class="table-wrap" style="max-height:52vh;overflow:auto"><table class="mini"><thead><tr><th>Na tabela</th><th>Contrato no app</th><th class="r">Valor mensal repactuado</th><th class="r">Retroativo</th><th>Status</th></tr></thead><tbody>${R.map(linha).join('')}</tbody></table></div>`,
+      foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="tcOk">${icon('check')} Aplicar</button>` });
+    $('#tcOk', m).onclick = async () => {
+      const em = new Date().toISOString(), por = {};
+      R.forEach((r, i) => { const id = $(`[data-tc="${i}"]`, m).value; if (!id) return; const c = por[id] = por[id] || { ...DB.get('contratos', id) }, x = r.x;
+        c.retro = { doc: d.id, arquivo: d.arquivo || '', em, competencia: x.competencia || '', valorMensal: num(x.valorMensal), valorAnual: num(x.valorAnual), encerrado: !!x.encerrado, status: x.status || '', retroativos: (x.retroativos || []).map(y => ({ valor: num(y.valor), nf: y.nf || '', pagamento: isISO(y.pagamento) ? y.pagamento : null, periodo: y.periodo || '' })) };
+        if ($(`[data-tv="${i}"]`, m)?.checked) { c.valorMensal = num(x.valorMensal); if (num(x.valorAnual)) c.valorAnual = num(x.valorAnual); }
+      });
+      const cods = Object.values(por).map(c => c.codigo);
+      await DB.save('contratos', Object.values(por));
+      const cur = DB.get('documentos', d.id) || d;
+      await DB.save('documentos', { ...cur, tabela: linhas, valePara: { tipo: 'lista', contratos: cods, em } });
+      UI.closeModal(); UI.toast(`Tabela aplicada em ${cods.length} contrato(s); o documento agora aparece em cada um deles.`, 'ok', 8000); App.render(true); depois && depois();
+    };
+  },
+  /** botão “Conferir tabela” na lista de documentos comuns: usa o que a IA já leu ou lê de novo */
+  async abrir(e, d) {
+    if ((d.tabela || []).length > 1) return TabelaCt.conciliar(e, d, d.tabela);
+    const fid = DocComum.fileId(d); if (!fid) return UI.toast('O documento não tem arquivo no Drive.', 'warn');
+    UI.toast('A IA está lendo a tabela… (até 5 min)', 'ok', 6000);
+    try { const ia = await apiT('reler', { fileId: fid, nome: d.arquivo || 'tabela' }, 340000); if (!TabelaCt.eh(ia)) return UI.toast('A IA não encontrou uma tabela com vários contratos neste documento.', 'warn', 8000); TabelaCt.conciliar(e, d, ia.tabelaContratos.filter(l => l && l.numero)); }
+    catch (er) { UI.toast('IA: ' + er.message, 'bad', 9000); }
+  },
+  /** quadro no contrato */
+  html(c) {
+    const t = c.retro; if (!t) return '';
+    const rs = t.retroativos || [];
+    return `<div class="ct-box"><div><b>${icon('file')} ${esc(t.arquivo || 'Tabela de repactuação')}</b> <small class="muted">· CCT ${esc(t.competencia || '—')} · ${t.encerrado ? 'contrato encerrado' : 'valor mensal repactuado ' + esc(fmtMoney(t.valorMensal))}${t.status ? ' · ' + esc(t.status) : ''}</small></div>
+      ${rs.length ? `<div class="table-wrap"><table class="mini"><thead><tr><th>Retroativo</th><th class="r">Valor</th><th>Nota fiscal</th><th>Pagamento</th></tr></thead><tbody>${rs.map(r => `<tr><td class="small">${esc(r.periodo || '—')}</td><td class="r">${esc(fmtMoney(r.valor))}</td><td>${esc(r.nf || '—')}</td><td>${isISO(r.pagamento) ? `<span class="pill ok">pago ${esc(fmtDate(r.pagamento))}</span>` : '<span class="pill warn">em aberto</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  }
+};
