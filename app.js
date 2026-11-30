@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.40.4';
+const APP_VERSAO = '1.40.5';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.40.5', data: '30/11/2026', itens: ['Relatório de auditoria: a aba “Relatórios” saiu — a emissão é só pela janela do relatório. A planilha comparativa (Excel) foi para o rodapé da janela e usa os contratos escolhidos nela.', 'Histórico de relatórios no fim da janela: data, hora e quem gerou, abrangência, leitura por IA (completa, parcial ou sem), seções, período, retrato na emissão e “Gerar de novo com os mesmos parâmetros”.'] },
   { numero: '1.40.4', data: '30/11/2026', itens: ['Mão de obra no relatório: sem postos cadastrados, usa os postos lidos do contrato; quando o anexo traz posto/mês (ex.: 72), divide pelos meses da vigência (72 ÷ 12 = 6 postos). Alocação sem folha/remessa aparece como “não comprovada”.', 'Valor total × mensal: a divisão usa os meses da vigência do contrato (6, 12, 24…), não mais 12 fixo.', 'Relatórios: o tomador escolhido ao lado de “Gerar relatório” já vem marcado na janela do relatório.'] },
   { numero: '1.40.3', data: '30/11/2026', itens: ['CCT: a sigla do sindicato na planilha (ex.: SINDILIMPE/ES) passa a ser reconhecida no nome por extenso da convenção (Sind. Trab. Empresas Asseio Cons. Limp.) — antes a CCT de asseio e conservação era descartada para todos os contratos.', 'CCT com base territorial só no estado ("ES", "Espírito Santo") passa a valer para os municípios desse estado.'] },
   { numero: '1.40.2', data: '30/11/2026', itens: ['Leitura do período: novo alerta com os contratos sem o termo de contrato juntado (dados só da planilha), avisando os que estão sem vigência.', 'Sumário executivo: “contratos vigentes” informa quantos ficaram de fora por não ter vigência informada.'] },
@@ -2353,7 +2354,7 @@ const Parceria = {
 const TABS = [
   ['painel', 'Painel', 'chart'], ['contratos', 'Contratos', 'file'], ['obrigacoes', 'Obrigações', 'check'], ['maoDeObra', 'Mão de obra', 'users'],
   ['materiais', 'Materiais', 'layers'], ['financeiro', 'Financeiro', 'briefcase'], ['medicoes', 'Medições', 'list'], ['indicadores', 'Indicadores', 'chart'],
-  ['achados', 'Achados e plano de ação', 'alert'], ['supervenientes', 'Custos supervenientes', 'briefcase'], ['documentos', 'Documentos', 'file'], ['aditivos', 'Aditivos', 'edit'], ['remessas', 'Remessas mensais', 'upload'], ['portal', 'Portal da empresa', 'key'], ['relatorios', 'Relatórios', 'printer']
+  ['achados', 'Achados e plano de ação', 'alert'], ['supervenientes', 'Custos supervenientes', 'briefcase'], ['documentos', 'Documentos', 'file'], ['aditivos', 'Aditivos', 'edit'], ['remessas', 'Remessas mensais', 'upload'], ['portal', 'Portal da empresa', 'key']
 ];
 const empRecs = (c, eid) => DB.where(c, r => r.empresaId === eid);
 const tomadorBase0 = c => String(c.tomador || '').split(/ [–-] /)[0].replace(/\(ver unidade\)/i, '').trim() || 'Não informado';
@@ -2516,6 +2517,7 @@ const Consult = {
     const e = DB.get('empresas', eid);
     if (!e) { v.innerHTML = `<div class="empty">${icon('alert')}<p>Empresa não encontrada.</p></div>`; return; }
     const T = TABS.find(t => t[0] === tab) || TABS[0];
+    if (tab === 'relatorios') { history.replaceState(null, '', '#/empresa/' + e.id + '/painel'); setTimeout(() => Report.dialog(e), 300); } // a aba Relatórios saiu: o relatório se emite só pela janela
     App.crumbs([{ t: 'Consultoria', href: '/empresas' }, { t: e.fantasia || e.razao, href: '/empresa/' + eid }, { t: T[1] }]);
     const count = c => empRecs(c, eid).length;
     const portalBtn = `<button class="btn ghost" id="wPortal" title="Quem acessa o portal desta empresa e com qual perfil">${icon('key')} Acessos ao portal</button>`;
@@ -2530,7 +2532,6 @@ const Consult = {
     $('#wRep').onclick = () => Report.dialog(e);
     const body = $('#wsBody');
     if (T[0] === 'painel') Consult.painel(body, e);
-    else if (T[0] === 'relatorios') Report.tab(body, e);
     else if (T[0] === 'remessas') Remessa.tab(body, e);
     else if (T[0] === 'portal') Consult.portalTab(body, e);
     else Consult.tabela(body, e, T[0]);
@@ -3094,47 +3095,81 @@ const Achados = {
    ===================================================================== */
 const Report = {
   SECOES: [['sumario', 'Sumário executivo e leitura do período'], ['carteira', 'Carteira de contratos'], ['controle', 'Vigência, renovação e repactuação por CCT (planilha de controle)'], ['indicadores', 'Indicadores econômico-financeiros (gráficos)'], ['obrigacoes', 'Conformidade das obrigações'], ['maodeobra', 'Mão de obra'], ['achados', 'Achados e plano de ação'], ['documentos', 'Cobertura documental e limitações'], ['consultiva', 'Auditoria consultiva (IA): relatório geral, quadro comparativo e fichas individuais']],
-  tab(host, e) {
-    const hist = (DB.get('config', 'rel:' + e.id)?.itens || []).slice().reverse();
-    host.innerHTML = `<section class="card"><header><h2>${icon('printer')} Relatório de auditoria contratual</h2></header>
-      <p class="muted">Gera um relatório completo com o brasão do escritório — sumário executivo, carteira de contratos, gráficos de receitas, custos, tributos e pessoal, conformidade, achados e plano de ação — pronto para imprimir ou salvar em PDF e entregar ao cliente.</p>
-      <div class="btn-row"><button class="btn primary" id="rGen">${icon('printer')} Gerar relatório</button><select class="input" id="rGr" style="max-width:320px"><option value="">Todos os tomadores</option>${[...new Set(empRecs('contratos', e.id).map(tomadorBase))].sort().map(g => `<option>${esc(g)}</option>`).join('')}</select><button class="btn ghost" id="rXls">${icon('download')} Planilha comparativa (Excel)</button></div></section>
-      <section class="card"><header><h2>${icon('history')} Relatórios emitidos</h2></header>${hist.length ? `<ul class="plain rel-hist">${hist.map(h => `<li>${icon('file')} <span><b>${esc(h.titulo)}</b> <span class="muted small">— ${esc(fmtDateTime(h.atualizado || h.em))} por ${esc(h.por)}${h.periodo ? ' · período ' + esc(h.periodo) : ''}</span></span><span class="rel-act">${h.url ? `<a class="link small" href="${esc(h.url)}" target="_blank" rel="noopener">${icon('external')} Drive</a>` : ''}${h.driveId || h.html ? `<button class="link small" data-reled="${esc(h.id || '')}">${icon('edit')} Abrir e continuar editando</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Nenhum relatório emitido ainda.</p>'}</section>`;
-    $('#rGen').onclick = () => Report.dialog(e, $('#rGr').value); // o tomador escolhido aqui já vem marcado na janela
-    $('#rXls').onclick = () => { const g = $('#rGr').value; AuditCons.planilha(e, empRecs('contratos', e.id).filter(c => !g || tomadorBase(c) === g).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }))); };
-    $$('[data-reled]', host).forEach(b => b.onclick = async () => {
-      const h = hist.find(x => x.id === b.dataset.reled); if (!h) return;
-      if (h.html) return Report.editar(e, h.html, h);
-      b.disabled = true; b.innerHTML = `${icon('sync', 'spin')} Abrindo…`;
-      try { const r = await api('baixar', { fileId: h.driveId }); Report.editar(e, new TextDecoder().decode(Uint8Array.from(atob(r.base64), c => c.charCodeAt(0))), h); }
-      catch (err) { UI.toast('Não foi possível abrir: ' + err.message, 'bad'); }
-      b.disabled = false; b.innerHTML = `${icon('edit')} Abrir e continuar editando`;
-    });
+  /** histórico dos relatórios emitidos (fica no fim da janela do relatório) */
+  hist: e => (DB.get('config', 'rel:' + e.id)?.itens || []).slice().reverse(),
+  async registrar(e, reg) {
+    const key = 'rel:' + e.id, cur = DB.get('config', key) || { id: key, itens: [] };
+    cur.itens = [...(cur.itens || []).filter(x => x.id !== reg.id), reg].slice(-80); await DB.save('config', cur);
   },
-  dialog(e, g0) {
+  /** retrato do momento da emissão: abrangência, leitura pela IA, seções e números principais */
+  meta(e, o, rotGrupo) {
+    const S = Consult.stats(e, o.de, o.ate, o.grupo), cs = S.cs, an = c => c.auditoria && !c.auditoria.manual;
+    const feitos = cs.filter(an), semDoc = cs.filter(c => !an(c) && !AuditCons.arquivos(e, c).length).length, naoAn = cs.length - feitos.length - semDoc;
+    const consult = o.secs.has('consultiva');
+    const ia = !consult ? { k: 'sem', rot: 'Sem leitura por IA', det: 'seção da auditoria consultiva desmarcada' }
+      : !feitos.length ? { k: 'sem', rot: 'Sem leitura por IA', det: 'nenhum contrato analisado' }
+      : feitos.length === cs.length ? { k: 'completa', rot: 'Leitura por IA completa', det: `${cs.length} de ${cs.length} contratos` }
+      : { k: 'parcial', rot: 'Leitura por IA parcial', det: `${feitos.length} de ${cs.length} contratos${semDoc ? ` · ${semDoc} sem documento` : ''}${naoAn ? ` · ${naoAn} não analisado(s)` : ''}` };
+    const ult = feitos.map(c => String(c.auditoria.em || '').slice(0, 10)).filter(isISO).sort().pop() || '';
+    const semTermo = cs.filter(c => !DocComum.doContrato(c).some(d => !DocComum.ehComum(d))).length;
+    const fora = Report.SECOES.filter(([k]) => !o.secs.has(k)).map(([, l]) => l.split(/[:(]/)[0].trim());
+    return { abr: `${rotGrupo || 'Todos os contratos da empresa'} · ${cs.length} contrato(s)`, ia, iaUlt: ult,
+      secoes: fora.length ? `${o.secs.size} de ${Report.SECOES.length} (sem ${fora.join(', ')})` : 'todas',
+      periodo: o.de ? fmtComp(o.de) + ' a ' + fmtComp(o.ate || o.de) : 'todo o histórico',
+      retrato: `${S.at.length} vigente(s) de ${cs.length} · ${S.carteira ? fmtMoneyShort(S.carteira) + '/mês' : 'carteira não informada'} · ${S.achAbertos.length} achado(s) em aberto${semTermo ? ` · ${semTermo} sem termo de contrato juntado` : ''}`,
+      params: { titulo: o.titulo, de: o.de || '', ate: o.ate || '', grupo: o.grupo || '', secs: [...o.secs] } };
+  },
+  histHtml(e) {
+    const H = Report.hist(e);
+    const linha = h => { const M = h.meta, cls = M ? { completa: 'ok', parcial: 'warn', sem: '' }[M.ia.k] : '';
+      return `<li class="rh-i"><div class="rh-top">${icon('file')} <b>${esc(h.titulo || 'Relatório')}</b> <span class="muted small">— ${esc(fmtDateTime(h.em))} · ${esc(h.por || '')}${h.atualizado && h.atualizado !== h.em ? ` · salvo em ${esc(fmtDateTime(h.atualizado))}` : ''}</span></div>
+        ${M ? `<div class="rh-meta small"><span class="pill ${cls}">${esc(M.ia.rot)}</span> <span class="muted">${esc(M.ia.det)}${M.iaUlt ? ' · leitura mais recente em ' + esc(fmtDate(M.iaUlt)) : ''}</span><br>
+          <b>Abrangência:</b> ${esc(M.abr)} · <b>Seções:</b> ${esc(M.secoes)} · <b>Período:</b> ${esc(M.periodo)}<br><b>Retrato na emissão:</b> ${esc(M.retrato)}</div>`
+        : `<div class="rh-meta small muted">Emitido antes do histórico detalhado — sem dados de abrangência e leitura por IA.${h.periodo ? ' Período ' + esc(h.periodo) + '.' : ''}</div>`}
+        <div class="rh-act">${h.url ? `<a class="link small" href="${esc(h.url)}" target="_blank" rel="noopener">${icon('external')} Drive</a>` : ''}${h.driveId || h.html ? `<button type="button" class="link small" data-reled="${esc(h.id || '')}">${icon('edit')} Abrir e continuar editando</button>` : '<span class="muted small">gerado, mas não salvo</span>'}${M ? `<button type="button" class="link small" data-regen="${esc(h.id)}">${icon('sync')} Gerar de novo com os mesmos parâmetros</button>` : ''}</div></li>`; };
+    return `<hr class="rh-sep"><div class="fld full"><label>${icon('history')} Histórico de relatórios emitidos</label>${H.length ? `<ul class="plain rel-hist">${H.map(linha).join('')}</ul>` : '<p class="muted small">Nenhum relatório emitido ainda.</p>'}</div>`;
+  },
+  dialog(e, g0, P) {
     const comps = empRecs('indicadores', e.id).map(i => i.competencia).filter(c => /^\d{4}-\d{2}$/.test(c || '')).sort();
-    const esc0 = escritorio();
+    const esc0 = escritorio(), hist = Report.hist(e);
+    const de0 = P ? (P.de ? fmtComp(P.de) : '') : (comps[0] ? fmtComp(comps[0]) : ''), ate0 = P ? (P.ate ? fmtComp(P.ate) : '') : (comps.length ? fmtComp(comps[comps.length - 1]) : '');
     const m = UI.modal({
       title: 'Relatório de auditoria', sub: esc(e.razao), wide: true, body: `<form class="grid-form" id="rf">
-      <div class="fld full"><label>Título</label><input name="titulo" value="Relatório de Auditoria Contratual"></div>
-      <div class="fld"><label>Período dos indicadores — de</label><input name="de" placeholder="MM/AAAA" value="${esc(comps[0] ? fmtComp(comps[0]) : '')}"></div>
-      <div class="fld"><label>até</label><input name="ate" placeholder="MM/AAAA" value="${esc(comps.length ? fmtComp(comps[comps.length - 1]) : '')}"></div>
+      <div class="fld full"><label>Título</label><input name="titulo" value="${esc(P?.titulo || 'Relatório de Auditoria Contratual')}"></div>
+      <div class="fld"><label>Período dos indicadores — de</label><input name="de" placeholder="MM/AAAA" value="${esc(de0)}"></div>
+      <div class="fld"><label>até</label><input name="ate" placeholder="MM/AAAA" value="${esc(ate0)}"></div>
       <div class="fld"><label>Responsável técnico</label><input name="resp" value="${esc(esc0.advogado || Session.user.nome || '')}"></div>
       <div class="fld"><label>OAB</label><input name="oab" value="${esc(esc0.oab || '')}"></div>
-      <div class="fld full"><label>Contratos do relatório (todas as seções)</label><select name="grupo"><option value="">Todos os contratos da empresa</option>${Consult.grupoOpts(e)}</select></div>
-      <div class="fld full"><label>Seções</label><div class="chips-select">${Report.SECOES.map(([k, l]) => `<label class="chip-opt"><input type="checkbox" name="sec" value="${k}" checked><span>${l}</span></label>`).join('')}</div></div>
+      <div class="fld full"><label>Contratos do relatório (todas as seções e a planilha comparativa)</label><select name="grupo"><option value="">Todos os contratos da empresa</option>${Consult.grupoOpts(e)}</select></div>
+      <div class="fld full"><label>Seções</label><div class="chips-select">${Report.SECOES.map(([k, l]) => `<label class="chip-opt"><input type="checkbox" name="sec" value="${k}" ${!P || P.secs.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
       ${AuditCons.loteHtml(e)}
       <div class="fld full"><label>Parecer / considerações do consultor</label><textarea name="parecer" rows="5" placeholder="Conclusões, recomendações prioritárias e próximos passos…"></textarea></div>
-      <div class="fld check full"><label class="switch"><input type="checkbox" name="conf" checked><span></span>Marcar como confidencial (rodapé)</label></div></form>`,
-      foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="rOk">${icon('printer')} Gerar</button>`
+      <div class="fld check full"><label class="switch"><input type="checkbox" name="conf" checked><span></span>Marcar como confidencial (rodapé)</label></div>
+      ${Report.histHtml(e)}</form>`,
+      foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn ghost" id="rXls">${icon('download')} Planilha comparativa (Excel)</button><button class="btn primary" id="rOk">${icon('printer')} Gerar</button>`
     });
-    { const sg = $('#rf select[name=grupo]', m); if (g0 && sg && [...sg.options].some(o => o.value === g0)) { sg.value = g0; sg.dispatchEvent(new Event('change', { bubbles: true })); } }
+    const g = P ? P.grupo : g0;
+    { const sg = $('#rf select[name=grupo]', m); if (g && sg && [...sg.options].some(o => o.value === g)) sg.value = g; }
     AuditCons.bindLote(m, e);
-    { const sg = $('#rf select[name=grupo]', m); if (sg && g0) sg.dispatchEvent(new Event('change', { bubbles: true })); }
+    { const sg = $('#rf select[name=grupo]', m); if (sg && g) sg.dispatchEvent(new Event('change', { bubbles: true })); }
+    const doGrupo = () => { const gv = $('#rf').grupo.value; return empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, gv)).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })); };
+    $('#rXls', m).onclick = () => AuditCons.planilha(e, doGrupo());
+    $$('[data-reled]', m).forEach(b => b.onclick = async () => {
+      const h = hist.find(x => x.id === b.dataset.reled); if (!h) return;
+      if (h.html) { UI.closeModal(); return Report.editar(e, h.html, h); }
+      b.disabled = true; b.innerHTML = `${icon('sync', 'spin')} Abrindo…`;
+      try { const r = await api('baixar', { fileId: h.driveId }); UI.closeModal(); Report.editar(e, new TextDecoder().decode(Uint8Array.from(atob(r.base64), c => c.charCodeAt(0))), h); }
+      catch (err) { UI.toast('Não foi possível abrir: ' + err.message, 'bad'); b.disabled = false; b.innerHTML = `${icon('edit')} Abrir e continuar editando`; }
+    });
+    $$('[data-regen]', m).forEach(b => b.onclick = () => { const h = hist.find(x => x.id === b.dataset.regen); if (!h?.meta) return; UI.closeModal(); setTimeout(() => Report.dialog(e, '', h.meta.params), 50); });
     $('#rOk', m).onclick = async () => {
       const f = $('#rf'); const o = { titulo: f.titulo.value, de: parseComp(f.de.value), ate: parseComp(f.ate.value), resp: f.resp.value, oab: f.oab.value, parecer: f.parecer.value, conf: f.conf.checked, grupo: f.grupo.value, secs: new Set($$('input[name=sec]:checked', f).map(i => i.value)) };
+      const rot = o.grupo ? f.grupo.selectedOptions[0]?.textContent.replace(/\s*\(\d+\)\s*$/, '') : '';
+      const agora = new Date().toISOString(), reg = { id: uid('rl'), titulo: o.titulo, periodo: o.de ? fmtComp(o.de) + ' a ' + fmtComp(o.ate) : '', em: agora, por: Session.user.nome || Session.user.email, meta: Report.meta(e, o, rot) };
+      const html = Report.build(e, o);
       UI.closeModal();
-      Report.editar(e, Report.build(e, o), { titulo: o.titulo, periodo: o.de ? fmtComp(o.de) + ' a ' + fmtComp(o.ate) : '' });
+      try { await Report.registrar(e, reg); } catch (err) { /* o histórico não impede o relatório */ }
+      Report.editar(e, html, reg);
     };
   },
   build(e, o) {
