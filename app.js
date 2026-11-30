@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.37.0';
+const APP_VERSAO = '1.38.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.38.0', data: '30/11/2026', itens: ['Análise da IA em andamento visível para todo o escritório: selo no canto da tela com quem está rodando, empresa, contrato atual, progresso e tempo restante; no Relatório de auditoria, a mesma barra de progresso.', 'Trava por tarefa e empresa: enquanto uma análise roda, “Analisar” fica bloqueado para os outros (sem análise em dobro). Sem sinal por 10 minutos, a trava se solta e quem clicar em “Analisar” retoma de onde parou.', 'Por login, não por aparelho: quem começou no computador acompanha e pode parar pelo celular, e depois continuar do celular; ao terminar, todos recebem o aviso e os dados se atualizam.'] },
   { numero: '1.37.0', data: '30/11/2026', itens: ['Juntar documentos: pergunta se os arquivos são de contratos específicos ou gerais (valem para vários contratos). Para os gerais, escolha a abrangência — a IA identifica pelo conteúdo, todos os contratos da empresa, um estado ou alguns tomadores — e, se quiser, outras empresas do escritório.', 'Nova tela “Contratos vinculados”: mostra, por empresa › estado › tomador, os contratos que ficam ligados ao documento e o motivo de cada um; dá para marcar/desmarcar. Na aba Documentos, “Ver / alterar vinculados” reabre a tela.', 'Aba Documentos: nova coluna “Juntado por”, antes da data e hora da juntada.'] },
   { numero: '1.36.0', data: '30/11/2026', itens: ['Tabela com vários contratos (ex.: “Planilha de Repactuação”): a IA reconhece a tabela e lê cada linha; o documento vira documento comum (aparece em “Arquivos no Drive” de cada contrato da tabela) e nunca cria contrato falso. A conferência “Tabela de contratos × app” liga cada linha ao contrato e lança o valor repactuado, os retroativos, as notas fiscais e o pagamento (pago / em aberto).', 'Contrato: quadro dos retroativos com nota fiscal e situação do pagamento; o card “Reajuste / repactuação” usa também a planilha de controle (CCT concedida, instrumento, data e próxima data-base).', 'Relatório de auditoria: seção “Retroativos de repactuação: pagos e em aberto” e cobrança dos valores em aberto no plano de ação.'] },
   { numero: '1.35.3', data: '30/11/2026', itens: ['Relatório de auditoria → Analisar: pula os contratos que ainda não têm documento juntado (ex.: os criados pela planilha de controle); o contador mostra quantos estão nessa situação.'] },
@@ -1340,6 +1341,7 @@ const App = {
     if (!Session.isStaff) { Portal.shell(); return; }
     App.shell(); App._nav = 0; window.onhashchange = () => { App._nav++; App.render(); }; App.render();
     App.checkPendentes();
+    Tarefa.iniciar();
     Escritorio.check().then(() => {
       const pend = ls.get('escPend'); if (pend && Session.isDev) { ls.del('escPend'); if (pend.error) UI.toast('Conexão cancelada.', 'warn'); else return Escritorio.receber(pend.code, pend.state); }
       App.render(true);
@@ -7508,6 +7510,7 @@ const AuditCons = {
     const b = $('#acLote', m), sel = $('select[name=grupo]', m); if (!b) return;
     const cont = () => AuditCons.contador(e, sel?.value || ''); cont(); sel?.addEventListener('change', cont);
     if (AuditCons._rodando) b.disabled = true;
+    Tarefa._dlg = e.id; Tarefa.render(); Tarefa.tick();
     b.onclick = async () => {
       const g = sel?.value || '', re = $('#acRe', m).checked, k = 'af-refazer:' + e.id + ':' + g;
       let desde = ''; try { desde = re ? localStorage.getItem(k) || '' : ''; } catch (_) {}
@@ -7530,6 +7533,8 @@ const AuditCons = {
    *  ou assistente da CCT); se nenhum estiver aberto, num selo no canto da tela. o.onItem(c, ok, erro) a cada contrato. */
   async rodar(host, e, fila, titulo = '', o = {}) {
     if (AuditCons._rodando) return UI.toast('Já há uma análise em andamento — acompanhe pelo selo no canto da tela.', 'warn');
+    const chave = Tarefa.chave(e), base = { empresa: e.fantasia || e.razao, titulo: titulo || 'Auditoria consultiva', n: fila.length, i: 0, ok: 0, erros: 0 };
+    try { let tr = await Tarefa.api('pegar', chave, base); if (tr && tr.ok === false && tr.tarefa.por === Tarefa.eu && Date.now() - tr.tarefa.at > 5 * 60000 && await UI.confirm(`A análise que você começou em outro aparelho está sem sinal há ${Math.round((Date.now() - tr.tarefa.at) / 60000)} min (aparelho desligado ou aba fechada?). Continuar deste aparelho, de onde parou?`, 'Continuar daqui', false)) tr = await Tarefa.api('pegar', chave, base, true); if (tr && tr.ok === false) { const t = tr.tarefa; Tarefa.render(); return UI.toast(`${Tarefa.quem(t)} já está rodando esta análise (${Math.min((t.i || 0) + 1, t.n)} de ${t.n}). Acompanhe o progresso pelo selo — “Analisar” libera quando terminar.`, 'warn', 9000); } } catch (_) { /* sem conexão com o servidor: segue sem a trava */ }
     const Pq = () => $('#acProg'), Bq = () => $('#acLote');
     const R = AuditCons._run = { titulo: titulo || 'Auditoria consultiva', n: fila.length, i: 0, ok: 0, erro: [], cod: '', ini: Date.now(), fim: false, abrir: o.abrir || null };
     AuditCons._parar = false; AuditCons._rodando = true; if (Bq()) Bq().disabled = true;
@@ -7537,6 +7542,7 @@ const AuditCons = {
     for (const [i, c] of fila.entries()) {
       if (AuditCons._parar) break;
       Object.assign(R, { i, cod: c.codigo, onde: tomadorBase(c) + (c.unidade ? ' · ' + c.unidade : '') });
+      Tarefa.api('atualizar', chave, { ...base, i, ok: R.ok, erros: R.erro.length, cod: c.codigo, onde: R.onde }).then(x => { if (x && x.tarefa && x.tarefa.parar && !AuditCons._parar) { AuditCons._parar = true; UI.toast('Parada pedida de outro aparelho: termina o contrato atual e para.', 'warn', 8000); } }).catch(() => {});
       const P = Pq(); if (Bq()) Bq().disabled = true;
       AuditCons._prog = `<div class="ac-prog">${titulo ? `<div class="small"><b>${esc(titulo)}</b></div>` : ''}<div><b>${i + 1} de ${fila.length}</b> · ${esc(c.codigo)} — ${esc(R.onde)}${AuditCons.resta() ? ' · ' + AuditCons.resta() : ''}</div><div class="bar"><i style="width:${Math.round(i / fila.length * 100)}%"></i></div><button type="button" class="btn ghost sm" id="acStop">Parar</button></div>`;
       if (P) { P.innerHTML = AuditCons._prog; $('#acStop', P).onclick = () => AuditCons.parar(); }
@@ -7544,6 +7550,7 @@ const AuditCons = {
       try { await AuditCons.analisar(e, c); R.ok++; o.onItem && o.onItem(c, true); AuditCons.atualizarTela(); AuditCons.contador(e, $('#modal select[name=grupo]')?.value || ''); }
       catch (er) { R.erro.push({ c, msg: er.message }); o.onItem && o.onItem(c, false, er.message); }
     }
+    Tarefa.api('soltar', chave, { ...base, i: R.i + 1, ok: R.ok, erros: R.erro.length }).catch(() => {});
     AuditCons._rodando = false; R.fim = true; R.i = fila.length; AuditCons.atualizarTela(); if (Bq()) Bq().disabled = false;
     AuditCons.contador(e, $('#modal select[name=grupo]')?.value || '');
     const P = Pq(); if (P) P.innerHTML = `<div class="notice ${R.erro.length ? 'warn' : 'soft'}">${icon(R.erro.length ? 'alert' : 'check')}<div><b>${R.ok} contrato(s) analisados.</b>${R.erro.length ? `<br>Não analisados (${R.erro.length}):<ul>${R.erro.map(x => `<li>${esc(x.c.codigo)}: ${esc(x.msg)}</li>`).join('')}</ul>` : ''}</div></div>`;
@@ -7629,6 +7636,69 @@ const AuditCons = {
     out.push(`<section>${H('Quadro comparativo dos contratos')}${tbl(['Contrato', 'Órgão / unidade', 'Vigência', 'Mensal', 'Global', 'Postos', 'Reajuste / repactuação / revisão / reequilíbrio', 'Riscos A/M/B'], L.map(l => [...AuditCons.ctCols(l.c), `${l.V.ini ? esc(fmtDate(l.V.ini)) : '—'}<br>${l.V.fim ? esc(fmtDate(l.V.fim)) : '—'}${l.P ? `<br><small class="r-gap">pendente: ${esc(l.P.doc)}</small>` : ''}`, l.mensal !== null ? `<span class="nw">${esc(fmtMoney(l.mensal))}</span>` : '—', l.global !== null ? `<span class="nw">${esc(fmtMoney(l.global))}</span>` : '—', l.postos ? fmtNum(l.postos) : '—', `<small>Previsto: <b>${esc(l.R.preve)}</b><br>Já houve: <b>${esc(l.R.houve)}</b>${l.R.quando ? ' (' + esc(String(l.R.quando).slice(0, 60)) + ')' : ''}${l.R.prox ? `<br>Próximo: <b>${esc(fmtDate(l.R.prox))}</b>` : ''}</small>`, l.c.auditoria ? `${l.n.Alto}/${l.n.Médio}/${l.n.Baixo}${l.a.alerta ? '<br><b class="r-gap">⚠ docs inconsistentes</b>' : ''}` : '<i class="r-gap">sem análise</i>']), 'small cmp')}<p class="r-muted">Reajuste, repactuação, revisão e reequilíbrio são tratados como um só tema: se o contrato prevê, se já houve e quando é o próximo. Riscos A/M/B: quantidade de riscos alto / médio / baixo apontados na ficha.</p>${AuditCons.legHtml()}</section>`);
     out.push(`<section>${H('Fichas individuais dos contratos')}${feitos.length ? AuditCons.legHtml() +  feitos.map(l => `<div class="r-ficha"><h3>${esc(l.c.codigo)} — ${esc(l.orgao)}${l.unidade ? ' · ' + esc(l.unidade) : ''}</h3>${AuditCons.fichaHtml(l.c, true)}</div>`).join('') : '<p>Nenhum contrato analisado ainda. Use “Auditoria consultiva (IA)” no painel da empresa.</p>'}</section>`);
     return out.join('');
+  }
+};
+
+/* =====================================================================
+   TAREFAS EM ANDAMENTO (por login): trava a mesma análise para não rodar duas
+   vezes ao mesmo tempo e mostra o progresso para o resto do escritório — no
+   selo do canto da tela e no quadro de progresso do Relatório de auditoria.
+   O dono pode acompanhar e parar de outro aparelho (ex.: começou no PC, para
+   pelo celular); depois de parada, “Analisar” em qualquer aparelho retoma.
+   ===================================================================== */
+const Tarefa = {
+  todas: {}, eu: '', _vistos: null, _tick: 0, _ocultos: {},
+  disp() { let d = ''; try { d = localStorage.getItem('af-disp') || ''; if (!d) { d = uid('dv'); localStorage.setItem('af-disp', d); } } catch (_) { d = Tarefa._d ||= uid('dv'); } return d; },
+  chave: e => 'auditoria:' + e.id,
+  async api(op, chave, dados = {}, forcar) {
+    if (!Session.remote) return { ok: true };
+    const r = await api('tarefa', { op, chave, dados: { ...dados, disp: Tarefa.disp() }, forcar });
+    Tarefa.receber(r); return r;
+  },
+  /** tarefa de outra pessoa (ou do mesmo login em outro aparelho) rodando nesta empresa */
+  outra(e) { const t = Tarefa.todas[Tarefa.chave(e)]; return t && t.disp !== Tarefa.disp() ? t : null; },
+  receber(r) {
+    if (!r || !r.todas) return; Tarefa.todas = r.todas; Tarefa.eu = r.eu || Tarefa.eu;
+    const fins = Object.entries(Tarefa.todas).filter(([k]) => k.startsWith('fim:'));
+    if (!Tarefa._vistos) Tarefa._vistos = new Set(fins.map(([k, t]) => k + t.fim)); // ao abrir o app, não avisa o que já tinha terminado
+    fins.forEach(([k, t]) => { const id = k + t.fim; if (Tarefa._vistos.has(id)) return; Tarefa._vistos.add(id); if (t.disp === Tarefa.disp()) return;
+      UI.toast(`${t.titulo || 'Análise'} da ${t.empresa || 'empresa'} concluída por ${t.por === Tarefa.eu ? 'você (no outro aparelho)' : t.nome}: ${t.ok || 0} de ${t.n || 0} contrato(s). Atualizando os dados…`, 'ok', 9000);
+      DB.pull().then(() => App.render(true)).catch(() => {}); });
+    Tarefa.render();
+  },
+  async tick() {
+    if (!Session.remote || !Session.isStaff || document.hidden) return;
+    Tarefa._tick++;
+    const ativa = Object.keys(Tarefa.todas).some(k => !k.startsWith('fim:')), dlg = !!$('#acLote');
+    if (!ativa && !dlg && (Tarefa._tick - 1) % 4) return; // sem nada rodando: confere a cada ~1 min
+    try { Tarefa.receber(await api('tarefa', { op: 'ver' })); } catch (_) {}
+  },
+  iniciar() { if (Tarefa._iv || !Session.remote) return; Tarefa._iv = setInterval(Tarefa.tick, 15000); setTimeout(Tarefa.tick, 2000); },
+  resta(t) { if (!t || !t.i) return ''; const m = Math.round((Date.now() - t.ini) / t.i * (t.n - t.i) / 60000); return m < 1 ? 'menos de 1 min' : m < 60 ? `≈ ${m} min` : `≈ ${Math.floor(m / 60)} h ${m % 60} min`; },
+  quem: t => t.por === Tarefa.eu ? 'Você (em outro aparelho)' : t.nome,
+  progHtml(t) {
+    return `<div class="ac-prog"><div class="small"><b>${esc(Tarefa.quem(t))}</b> está rodando “${esc(t.titulo || 'Auditoria consultiva')}” desde ${esc(fmtDateTime(new Date(t.ini).toISOString()).slice(-5))}${t.parar ? ' · <b>parando…</b>' : ''}</div>
+      <div><b>${Math.min((t.i || 0) + 1, t.n || 0)} de ${t.n || 0}</b>${t.cod ? ' · ' + esc(t.cod) : ''}${t.onde ? ' — ' + esc(t.onde) : ''}${Tarefa.resta(t) ? ' · ' + Tarefa.resta(t) : ''}</div><div class="bar"><i style="width:${Math.round((t.i || 0) / (t.n || 1) * 100)}%"></i></div>
+      ${t.por === Tarefa.eu && !t.parar ? `<button type="button" class="btn ghost sm" data-tfpar="${esc(t.chave)}">Parar (no outro aparelho)</button>` : `<small class="muted">Para não analisar em dobro, “Analisar” fica bloqueado até terminar.${t.por === Tarefa.eu ? ' Depois de parar, clique em “Analisar” aqui para continuar deste aparelho.' : ''}</small>`}</div>`;
+  },
+  pedirParar(chave) { Tarefa.api('parar', chave).then(() => UI.toast('O outro aparelho vai parar ao terminar o contrato atual. Depois, clique em “Analisar” para continuar daqui.', 'ok', 8000)).catch(er => UI.toast(er.message, 'bad')); },
+  /** selo no canto (tarefa rodando em outro aparelho) e quadro do Relatório de auditoria aberto */
+  render() {
+    const outras = Object.values(Tarefa.todas).filter(t => t && t.chave && !t.fim && t.disp !== Tarefa.disp());
+    // quadro do Relatório de auditoria
+    const P = $('#acProg'), B = $('#acLote'), eid = Tarefa._dlg;
+    if (B && eid && !AuditCons._rodando) { const t = outras.find(x => x.chave === 'auditoria:' + eid); B.disabled = !!t; if (P) { if (t) P.innerHTML = Tarefa.progHtml(t); else if (P.dataset.tf) P.innerHTML = ''; P.dataset.tf = t ? '1' : ''; } }
+    // selo
+    let el = $('#tfSelo'); const t = outras.find(x => !Tarefa._ocultos[x.chave + x.ini]);
+    if (!t || $('#acSelo') || (P && B && eid && 'auditoria:' + eid === t.chave)) { el?.remove(); }
+    else {
+      if (!el) { el = document.createElement('div'); el.id = 'tfSelo'; document.body.appendChild(el); }
+      el.className = 'ac-selo tf';
+      el.innerHTML = `<div class="r"><b>${icon('sparkle')} ${esc(Tarefa.quem(t))}</b><button type="button" class="x" data-tfx>×</button></div><div class="r"><small>${esc(t.titulo || 'Auditoria consultiva')} · ${esc(t.empresa || '')}</small><small>${Math.min((t.i || 0) + 1, t.n || 0)} de ${t.n || 0}</small></div><div class="bar"><i style="width:${Math.round((t.i || 0) / (t.n || 1) * 100)}%"></i></div><div class="r"><small>${esc(t.cod || '')}${Tarefa.resta(t) ? ' · ' + Tarefa.resta(t) + ' restante(s)' : ''}${t.parar ? ' · parando…' : ''}</small><span>${t.por === Tarefa.eu && !t.parar ? '<button type="button" data-tfpar="' + esc(t.chave) + '">parar</button> ' : ''}<button type="button" data-tfv>ver</button></span></div>`;
+      $('[data-tfx]', el).onclick = () => { Tarefa._ocultos[t.chave + t.ini] = 1; el.remove(); };
+      $('[data-tfv]', el).onclick = () => { const e = DB.get('empresas', t.chave.split(':')[1]); if (e) { location.hash = '#/empresa/' + e.id; setTimeout(() => Report.dialog(e), 300); } };
+    }
+    $$('[data-tfpar]').forEach(b => b.onclick = () => { b.disabled = true; Tarefa.pedirParar(b.dataset.tfpar); });
   }
 };
 /* ============================================================
