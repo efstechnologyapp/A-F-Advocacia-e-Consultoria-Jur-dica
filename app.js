@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.39.4';
+const APP_VERSAO = '1.40.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.40.1', data: '30/11/2026', itens: ['Contrato 634/2026 (cozinheiras, Santa Maria de Jetibá/ES): sindicato corrigido de SINDILIMPE/ES para SINTRAREFEIÇÃO/ES — a CCT de limpeza deixa de valer para ele.'] },
+  { numero: '1.40.0', data: '30/11/2026', itens: ['Relatório › Repactuação por CCT: legenda automática para cada convenção juntada — número, abrangência local, categoria e atividades, sindicatos, data-base, vigência e reajuste previsto — e a situação dos contratos caso a caso, com o fundamento (já incluída no preço, cabe pedir agora, pedida e em andamento, concedida, preclusa) e a próxima repactuação.', '“CCT vigente na proposta” passa a “Já incluída no preço”, com a CCT e o reajuste que já estão na proposta; anos anteriores ao contrato mostram “contrato de AAAA”.', 'Nova coluna “Próxima repactuação”: convenção, data-base e até quando pedir (fim da vigência atual), além das que estão em andamento.', 'Contratos de outra categoria (ex.: cozinheiras) aparecem como “Não se aplica”/“CCT não juntada”; lista dos contratos sem CCT juntada, por sindicato.'] },
   { numero: '1.39.4', data: '30/11/2026', itens: ['Quadro comparativo: o valor global acompanha o valor mensal — quando vale o mensal do contrato, o global também é o do contrato.'] },
   { numero: '1.39.3', data: '30/11/2026', itens: ['Santa Maria de Jetibá: o valor mensal volta a ser o do contrato (valor total da Cl. 5.1 ÷ 12). A planilha trazia o valor total na coluna de valor mensal.', 'Quando a planilha/cadastro trouxer o valor total no lugar do mensal, vale o mensal do contrato, com o aviso “⚠ a informação diverge do documento juntado: … esse é o valor total — corrigir a planilha”; na importação da planilha, esse valor não é importado.', 'IA: “valor total da contratação” é do período inteiro; quantidade em postos-mês não é postos por mês.'] },
   { numero: '1.39.2', data: '30/11/2026', itens: ['Município sempre com a UF logo depois do nome (ex.: “Município de Vila Velha/ES”, “Prefeitura Municipal de Igarassu/PE”) nas listas, filtros, painéis, fichas e relatórios — inclusive quando o cadastro foi digitado sem a UF.'] },
@@ -3340,7 +3342,7 @@ const Report = {
   h2 span{color:#b08a4e;margin-right:2mm}h3{font-size:10.5pt;color:#14203a;margin:5mm 0 2mm}section{page-break-inside:auto}
   .r-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin:3mm 0 5mm}.r-kpis div{border:1px solid #e7e0d2;border-left:3px solid #b08a4e;padding:3mm 4mm;border-radius:2mm}.r-kpis b{display:block;font:400 16pt Georgia,serif;color:#14203a}.r-kpis span{color:#6b6f7b;font-size:8.5pt}
   .r-t{width:100%;border-collapse:collapse;margin:2mm 0 4mm}.r-t th{background:#14203a;color:#fff;font-weight:600;text-align:left;padding:1.6mm 2mm;font-size:8pt}.r-t td{border-bottom:1px solid #ece6da;padding:1.5mm 2mm;vertical-align:top}.r-t.small{font-size:7.8pt}.r-t.num td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.r-t tr{page-break-inside:avoid}
-  .fonte{display:block;font-size:7.5pt;color:#8a8f99;font-style:italic;line-height:1.25;margin-top:1px}.diverge{display:block;font-size:7.5pt;color:#b4233c;line-height:1.25;margin-top:1px}.r-gap{color:#9a6b1e}.r-muted{color:#6b6f7b;font-style:italic}.r-risk.alto,.r-risk.critico{color:#b4233c;font-weight:700}.r-risk.medio{color:#a86a12;font-weight:600}
+  .pill{display:inline-block;border-radius:2mm;padding:0 1.6mm;font-size:8pt;font-weight:700}.pill.ok{background:#e4f2e8;color:#1f6b3a}.pill.warn{background:#fdf0d8;color:#8a5a0b}.pill.bad{background:#fbe3e6;color:#b4233c}.r-leg{background:#f7f3ea;border-left:1mm solid #b08a3e;padding:2.5mm 3.5mm;margin:3mm 0;font-size:9pt;line-height:1.45;page-break-inside:avoid}.r-leg p{margin:0 0 1.5mm}.r-leg b.t{display:block;margin-bottom:1mm;color:#14203a;font-size:9.5pt}.r-leg .fonte{display:block}.fonte{display:block;font-size:7.5pt;color:#8a8f99;font-style:italic;line-height:1.25;margin-top:1px}.diverge{display:block;font-size:7.5pt;color:#b4233c;line-height:1.25;margin-top:1px}.r-gap{color:#9a6b1e}.r-muted{color:#6b6f7b;font-style:italic}.r-risk.alto,.r-risk.critico{color:#b4233c;font-weight:700}.r-risk.medio{color:#a86a12;font-weight:600}
   figure{margin:3mm 0 6mm;page-break-inside:avoid}figcaption{font-weight:600;color:#14203a;margin-bottom:1mm}svg{width:100%;height:auto}.grid{stroke:#eee9df}.axis0{stroke:#b9b3a6}.tick{font:9px Arial,sans-serif;fill:#6b6f7b}.xhair,.hit{display:none}
   .legend{display:flex;gap:4mm;flex-wrap:wrap;font-size:8pt;color:#4a4f5c;margin-bottom:1mm}.legend i{display:inline-block;width:3mm;height:3mm;border-radius:1mm;margin-right:1.2mm;vertical-align:-.3mm}
   .r-parecer{border-left:3px solid #b08a4e;padding:2mm 5mm;background:#faf7f0}
@@ -7837,8 +7839,17 @@ AuditCons.aplicarCorrecoes = async () => {
     if (Math.abs((num(c.valorMensal) || 0) - tot) > 1) return; // só se o total ainda estiver no lugar do mensal
     const n = { ...c, valorMensal: Math.round(tot / 12 * 100) / 100, valorAnual: tot }, i = salvar.indexOf(c); if (i >= 0) salvar[i] = n; else salvar.push(n);
   });
+  // sindicato errado na planilha: contrato de cozinheira não é da limpeza (só troca se ainda estiver o errado)
+  AuditCons.SINDICATOS.forEach(([numero, cidade, de, para]) => {
+    cs.filter(x => Controle.chave(x.numero) === numero && norm(tomadorBase(x)).includes(norm(cidade)) && de.test(x.sindicato || '')).forEach(c0 => {
+      const c = salvar.find(x => x.id === c0.id) || c0, n = { ...c, sindicato: para, ...(de.test(c.cct || '') ? { cct: para } : {}) };
+      const i = salvar.indexOf(c); if (i >= 0) salvar[i] = n; else salvar.push(n);
+    });
+  });
   if (salvar.length) await DB.save('contratos', salvar);
 };
+// [nº/ano, cidade, sindicato errado, sindicato certo] — conferido em 30/11/2026
+AuditCons.SINDICATOS = [['634/2026', 'Santa Maria de Jetiba', /sindilimpe/i, 'SINTRAREFEIÇÃO/ES']];
 /* ============================================================
  * CONTROLE DE CONTRATOS (planilha do escritório/empresa)
  * Importa a planilha "Auditoria de contratos" (âmbito, contratante, nº, vigência total e atual,
@@ -7886,7 +7897,7 @@ const Controle = {
     const t = norm(texto), m = (re, f) => { const x = texto.match(re); return x ? f(x) : ''; };
     const sit = !texto ? '' : /preclus/.test(t) ? 'Precluso' : /ressalvad/.test(t) ? 'Ressalvado' : /concedid|condedid|concedo/.test(t) ? 'Concedido' : /nao localiz/.test(t) ? 'Não localizado'
       : /protocolad|protocolo/.test(t) ? 'Protocolado' : /enviad|envia/.test(t) ? 'Enviado' : /tratativ|aguard|analise/.test(t) ? 'Em análise' : /^solicitar|a solicitar/.test(t) ? 'A solicitar'
-      : /ata com precos/.test(t) ? 'Preço de ata' : /vigente/.test(t) ? 'CCT vigente na proposta' : 'Outro';
+      : /ata com precos/.test(t) ? 'Preço de ata' : /vigente/.test(t) ? 'Já incluída no preço' : 'Outro';
     const instr = m(/(\d+)\s*[ºo°"]?\s*(termo\s+(?:de\s+)?apostilamento|apostilamento|termo\s+aditivo|parecer\s+t[ée]cnico)/i, x => `${x[1]}º ${x[2].replace(/\s+/g, ' ').toLowerCase()}`)
       || m(/(termo\s+(?:de\s+)?apostilamento|apostilamento|termo\s+aditivo|parecer\s+t[ée]cnico)[^\d]{0,4}n?[ºo°]?\s*(\d+)/i, x => `${x[2]}º ${x[1].replace(/\s+/g, ' ').toLowerCase()}`);
     const data = Controle.data(texto);
@@ -8015,7 +8026,81 @@ const Controle = {
   },
   /* ---------- repactuação por CCT/ano ---------- */
   ANOS: () => { const y = new Date().getFullYear(); return [y - 2, y - 1, y]; },
-  rp(c, ano) { return (c.repact || []).find(r => +r.ano === +ano) || null; },
+  rp(c, ano) { const r = (c.repact || []).find(r => +r.ano === +ano); return r ? (r.situacao === 'CCT vigente na proposta' ? { ...r, situacao: 'Já incluída no preço' } : r) : null; },
+  /* ---------- convenção coletiva: legenda e próxima repactuação, contrato a contrato ---------- */
+  MESES: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
+  /** CCT juntada que vale para o contrato (e cobre a categoria) */
+  cctDoc(c) {
+    const ds = DocComum.doContrato(c).filter(d => DocComum.ehCCT(d) && d.cctInfo);
+    return ds.find(d => DocComum.cobre(d.cctInfo, c).ok !== false && Controle.mesmoSind(c, d.cctInfo) !== false) || null;
+  },
+  /** o sindicato da planilha é o da CCT? (true/false; null se não der para saber) */
+  mesmoSind(c, info) {
+    const tk = t => new Set(norm(t).split(/[^a-z0-9]+/).filter(w => w.length > 4 && !/^(sindicato|trabalhadores|empresas|estado|espirito|santo|servicos|empregados)$/.test(w)));
+    const a = tk(c.sindicato), b = tk([info.sindicatoLaboral, info.sindicatoPatronal].join(' '));
+    if (!a.size || !b.size) return null; return [...a].some(w => b.has(w));
+  },
+  mesBase(c, info) {
+    const m = Controle.MESES.findIndex(x => norm(String(c.mesBase || '')).startsWith(norm(x)));
+    if (m >= 0) return m; const d = info?.dataBase; return isISO(d) ? +d.slice(5, 7) - 1 : -1;
+  },
+  anoContrato(c) { const d = [c.vigTotalIni, c.inicio].find(isISO); return d ? +d.slice(0, 4) : null; },
+  /** próxima repactuação: a convenção seguinte à última já aplicada (concedida, já no preço da proposta ou preclusa) */
+  proxima(c) {
+    const D = Controle.cctDoc(c), mi = Controle.mesBase(c, D?.cctInfo); if (mi < 0) return null;
+    const rs = (c.repact || []).map(r => Controle.rp(c, r.ano)), feitos = rs.filter(r => /Concedido|Já incluída|Precluso|Preço de ata/.test(r.situacao)).map(r => +r.ano);
+    const ult = feitos.length ? Math.max(...feitos) : 0, andam = rs.filter(r => +r.ano > ult && Controle.ANDAM.includes(r.situacao)).sort((a, b) => a.ano - b.ano);
+    const base = Math.max(ult, ...andam.map(r => +r.ano)), hoje = new Date(), ano = base ? base + 1 : Math.max(Controle.anoContrato(c) || hoje.getFullYear(), hoje.getFullYear());
+    const r = Controle.rp(c, ano), data = `${ano}-${String(mi + 1).padStart(2, '0')}-01`;
+    return { ano, data, r, andam, ate: isISO(c.fim) ? c.fim : '', jaDevida: data <= todayISO() };
+  },
+  proxHtml(c) {
+    const P = Controle.proxima(c); if (!P) return '<small class="muted">mês-base não informado</small>';
+    const st = P.r && !/A solicitar|Não localizado|Outro/.test(P.r.situacao) ? `<br><small>${esc(P.r.situacao.toLowerCase())}${P.r.data ? ' em ' + esc(fmtDate(P.r.data)) : ''}</small>` : '';
+    return `<b>CCT ${P.ano}</b><br><small>a partir de ${esc(fmtDate(P.data))}${!st && P.ate ? ` · ${P.jaDevida ? '<b class="r-gap">pedir já</b> — ' : ''}pedir até ${esc(fmtDate(P.ate))}` : ''}</small>${st}${P.andam.length ? `<br><small class="muted">em andamento: ${P.andam.map(r => `CCT ${r.ano} (${esc(Controle.part(r.situacao))}${r.data ? ' ' + esc(fmtDate(r.data)) : ''})`).join(', ')}</small>` : ''}`;
+  },
+  part: s => ({ Enviado: 'enviada', Protocolado: 'protocolada', Ressalvado: 'ressalvada', 'Em análise': 'em análise', Concedido: 'concedida' })[s] || String(s || '').toLowerCase(),
+  /** célula da CCT de um ano, com o porquê */
+  celCCT(c, ano) {
+    const r = Controle.rp(c, ano), a0 = Controle.anoContrato(c), D = Controle.cctDoc(c);
+    if (!r) return a0 && a0 > ano ? `—<br><small>contrato de ${a0}</small>` : '—';
+    if (r.situacao === 'Já incluída no preço') {
+      if (!D && c.sindicato) return `<span class="pill warn">CCT não juntada</span><br><small>${esc(c.sindicato)}</small>`;
+      return `<span class="pill ok">Já incluída no preço</span><br><small>${D ? 'CCT ' + esc(D.cctInfo.numero || D.arquivo) + ' · ' : ''}${Controle.mesBase(c, D?.cctInfo) >= 0 ? `reajuste de 01/${String(Controle.mesBase(c, D?.cctInfo) + 1).padStart(2, '0')}/${ano} na proposta` : 'na proposta'}</small>`;
+    }
+    return `<b>${esc(r.situacao)}</b>${r.instrumento ? '<br><small>' + esc(r.instrumento) + '</small>' : ''}${r.data ? '<br><small>' + esc(fmtDate(r.data)) + '</small>' : ''}${r.retroativo ? '<br><small>retroativo ' + esc(fmtMoney(r.retroativo)) + '</small>' : ''}`;
+  },
+  /** legenda automática: uma por convenção juntada, com abrangência e a situação dos contratos, caso a caso */
+  legendaCCT(cs) {
+    const ano = new Date().getFullYear(), docs = [], por = new Map(), sem = [];
+    cs.forEach(c => { const D = Controle.cctDoc(c); if (D) { if (!por.has(D.id)) { por.set(D.id, []); docs.push(D); } por.get(D.id).push(c); } else if ((c.repact || []).length || c.sindicato) sem.push(c); });
+    const frase = (c, P) => {
+      const r = Controle.rp(c, ano), mb = Controle.mesBase(c, Controle.cctDoc(c)?.cctInfo), db = mb >= 0 ? `01/${String(mb + 1).padStart(2, '0')}/${ano}` : `a data-base de ${ano}`;
+      const and = P && P.andam.length ? `em andamento: ${P.andam.map(x => `CCT ${x.ano} ${Controle.part(x.situacao)}${x.data ? ' em ' + fmtDate(x.data) : ''}`).join(', ')}; ` : '';
+      const prox = P ? `${and}próxima: <b>CCT ${P.ano}, data-base ${fmtDate(P.data)}</b>${P.ate ? `, a pedir até ${fmtDate(P.ate)} (fim da vigência atual), sob pena de preclusão` : ''}` : '';
+      if (!r) return `sem registro da CCT ${ano} na planilha${prox ? '; ' + prox : ''}.`;
+      if (r.situacao === 'Já incluída no preço') return `propostas apresentadas já com os salários desta convenção → o reajuste de ${db} <b>já está no preço</b>. Pela Lei 14.133 (art. 135), a repactuação só cabe com a convenção seguinte à data da proposta; ${prox}.<span class="fonte">(fonte da data da proposta: planilha de controle; juntar a proposta para comprovar. Se alguma proposta for anterior a ${db}, esse reajuste não está no preço e a repactuação cabe agora.)</span>`;
+      if (/A solicitar|Não localizado/.test(r.situacao)) return `<b class="r-gap">repactuação da CCT ${ano} ainda não pedida</b> — cabe pedir já${c.fim ? `, até ${fmtDate(c.fim)} (fim da vigência atual)` : ''}, sob pena de preclusão (Lei 14.133, art. 135).`;
+      if (Controle.ANDAM.includes(r.situacao)) return `repactuação pedida e ainda não concedida — acompanhar até a concessão; ${prox}.`;
+      if (r.situacao === 'Concedido') return `repactuação da CCT ${ano} concedida${r.instrumento ? ' (' + r.instrumento + (r.data ? ', ' + fmtDate(r.data) : '') + ')' : ''}; ${prox}.`;
+      if (r.situacao === 'Precluso') return `<b class="r-gap">direito à repactuação da CCT ${ano} precluso</b>; ${prox}.`;
+      return `CCT ${ano}: ${r.situacao.toLowerCase()}; ${prox}.`;
+    };
+    const blocos = docs.map(D => {
+      const I = D.cctInfo, L = por.get(D.id), g = {};
+      L.forEach(c => { const P = Controle.proxima(c), k = tomadorBase(c) + '|' + frase(c, P).replace(/até \d\d\/\d\d\/\d{4} \(fim/g, 'até [fim').slice(0, 200); (g[k] ||= { t: tomadorBase(c), cs: [], txt: '' }); g[k].cs.push(c); });
+      Object.values(g).forEach(x => { x.txt = frase(x.cs[0], Controle.proxima(x.cs[0])); if (x.cs.length > 1) x.txt = x.txt.replace(/até \d\d\/\d\d\/\d{4} \(fim da vigência atual\)/g, 'até o fim da vigência atual de cada contrato'); });
+      const ativ = (I.atividades || []).map(a => a.atividade).filter(Boolean), fun = (I.funcoes || []).map(f => f.funcao).filter(Boolean);
+      const nao = cs.filter(c => !L.includes(c) && DocComum.doContrato(c).some(d => d.id === D.id));
+      return `<div class="r-leg"><b class="t">CCT ${esc(I.numero || D.arquivo || '')}${I.categoria ? ' — ' + esc(I.categoria) : ''}</b>
+        <p><b>Abrangência local:</b> ${esc((I.baseTerritorial || []).join('; ') || 'não informada')} · <b>setorial/profissional:</b> ${esc(I.categoria || '—')}${ativ.length ? ` (atividades: ${esc(ativ.slice(0, 8).join(', '))}${fun.length ? `; ${fun.length} funções com piso` : ''})` : ''} · <b>sindicatos:</b> ${esc([I.sindicatoLaboral, I.sindicatoPatronal].filter(Boolean).join(' e ') || '—')} · <b>data-base:</b> ${esc(isISO(I.dataBase) ? fmtDate(I.dataBase).slice(0, 5) : I.dataBase || '—')} · <b>vigência:</b> ${esc(I.vigencia || '—')}${I.reajusteProximo ? ` · <b>reajuste previsto:</b> ${esc(I.reajusteProximo)}` : ''}.</p>
+        ${Object.values(g).map(x => `<p><b>${esc(x.t)} (${x.cs.length}):</b> ${x.cs.length <= 6 ? `<small>${esc(x.cs.map(c => c.codigo).join(', '))}</small> — ` : ''}${x.txt}</p>`).join('')}
+        ${nao.length ? `<p><b>Não se aplica:</b> ${nao.map(c => `${esc(c.codigo)} (${esc(c.numero || '')}${c.sindicato ? ' — ' + esc(c.sindicato) : ''})`).join(', ')} — outra categoria ou base territorial; juntar a CCT própria.</p>` : ''}</div>`;
+    });
+    const gS = {}; sem.forEach(c => (gS[c.sindicato || 'sindicato não informado'] ||= []).push(c));
+    const semH = sem.length ? `<div class="r-leg"><b class="t">Contratos sem CCT juntada (${sem.length})</b><p>A situação vem só da planilha de controle; juntar a convenção de cada categoria para conferir abrangência, pisos e prazos: ${Object.entries(gS).map(([k, l]) => `<b>${esc(k)}</b> (${l.length}${l.length <= 5 ? ': ' + esc(l.map(c => c.codigo).join(', ')) : ''})`).join(' · ')}.</p></div>` : '';
+    return blocos.join('') + semH;
+  },
   PEND: ['A solicitar', 'Não localizado'], ANDAM: ['Enviado', 'Protocolado', 'Em análise', 'Ressalvado'],
   pill(r) { if (!r) return '<span class="muted">—</span>'; const k = r.situacao === 'Concedido' ? 'ok' : r.situacao === 'Precluso' ? 'bad' : Controle.PEND.includes(r.situacao) ? 'warn' : Controle.ANDAM.includes(r.situacao) ? 'soft' : ''; return `<span class="pill ${k}">${esc(r.situacao)}</span>`; },
 
@@ -8056,9 +8141,10 @@ const Controle = {
     const comRp = cs.filter(c => (c.repact || []).length);
     const cont = ano => { const o = {}; comRp.forEach(c => { const r = Controle.rp(c, ano); if (r) o[r.situacao] = (o[r.situacao] || 0) + 1; }); return o; };
     sec.push(`<section>${H('Repactuação por convenção coletiva (CCT)')}
+      ${Controle.legendaCCT(cs)}
       ${tbl(['Situação', ...anos.map(a => 'CCT ' + a)], [...new Set(anos.flatMap(a => Object.keys(cont(a))))].sort().map(s => [esc(s), ...anos.map(a => cont(a)[s] || '—')]), 'small')}
       <p>Retroativos registrados na planilha: <b>${esc(fmtMoney(T.retro))}</b> (soma dos valores informados como retroativo).</p>
-      ${tbl(['Contrato', 'Órgão / unidade', 'Sindicato / mês-base', ...anos.map(a => 'CCT ' + a)], comRp.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [...cols(c), `${v0(c.sindicato)}<br><small>${v0(c.mesBase)}</small>`, ...anos.map(a => { const r = Controle.rp(c, a); return r ? `<b>${esc(r.situacao)}</b>${r.instrumento ? '<br><small>' + esc(r.instrumento) + '</small>' : ''}${r.data ? '<br><small>' + esc(fmtDate(r.data)) + '</small>' : ''}${r.retroativo ? '<br><small>retroativo ' + esc(fmtMoney(r.retroativo)) + '</small>' : ''}` : '—'; })]), 'small')}</section>`);
+      ${tbl(['Contrato', 'Órgão / unidade', 'Sindicato / mês-base', ...anos.map(a => 'CCT ' + a), 'Próxima repactuação'], comRp.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [...cols(c), `${v0(c.sindicato)}<br><small>${v0(c.mesBase)}</small>`, ...anos.map(a => Controle.celCCT(c, a)), Controle.proxHtml(c)]), 'small')}</section>`);
     // retroativos (tabela de repactuação juntada): o que já foi pago e o que está em aberto
     const comRt = cs.filter(c => c.retro && (c.retro.retroativos || []).length), abT = comRt.reduce((s, c) => s + TabelaCt.emAberto(c.retro), 0), totT = comRt.reduce((s, c) => s + c.retro.retroativos.reduce((a, r) => a + (num(r.valor) || 0), 0), 0);
     if (comRt.length) sec.push(`<section>${H('Retroativos de repactuação: pagos e em aberto')}
