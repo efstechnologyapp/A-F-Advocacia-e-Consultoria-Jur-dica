@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.36.0';
+const APP_VERSAO = '1.37.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.37.0', data: '30/11/2026', itens: ['Juntar documentos: pergunta se os arquivos são de contratos específicos ou gerais (valem para vários contratos). Para os gerais, escolha a abrangência — a IA identifica pelo conteúdo, todos os contratos da empresa, um estado ou alguns tomadores — e, se quiser, outras empresas do escritório.', 'Nova tela “Contratos vinculados”: mostra, por empresa › estado › tomador, os contratos que ficam ligados ao documento e o motivo de cada um; dá para marcar/desmarcar. Na aba Documentos, “Ver / alterar vinculados” reabre a tela.', 'Aba Documentos: nova coluna “Juntado por”, antes da data e hora da juntada.'] },
   { numero: '1.36.0', data: '30/11/2026', itens: ['Tabela com vários contratos (ex.: “Planilha de Repactuação”): a IA reconhece a tabela e lê cada linha; o documento vira documento comum (aparece em “Arquivos no Drive” de cada contrato da tabela) e nunca cria contrato falso. A conferência “Tabela de contratos × app” liga cada linha ao contrato e lança o valor repactuado, os retroativos, as notas fiscais e o pagamento (pago / em aberto).', 'Contrato: quadro dos retroativos com nota fiscal e situação do pagamento; o card “Reajuste / repactuação” usa também a planilha de controle (CCT concedida, instrumento, data e próxima data-base).', 'Relatório de auditoria: seção “Retroativos de repactuação: pagos e em aberto” e cobrança dos valores em aberto no plano de ação.'] },
   { numero: '1.35.3', data: '30/11/2026', itens: ['Relatório de auditoria → Analisar: pula os contratos que ainda não têm documento juntado (ex.: os criados pela planilha de controle); o contador mostra quantos estão nessa situação.'] },
   { numero: '1.35.2', data: '30/11/2026', itens: ['A conferência saiu do Painel e foi para a aba Documentos, com novo nome (“Conferência: documentos × cadastro”) e legenda explicando para que serve; no Painel fica só um aviso na Leitura do período quando há algo a revisar.', 'Cadastro a revisar: número repetido só conta no mesmo órgão; vigência e valor vindos da planilha de controle não são mais comparados com documento antigo; CCT, ata e edital não aparecem como “arquivo sem contrato”.'] },
@@ -338,7 +339,7 @@ const DB = {
     if (op.op === 'save') op.records.forEach(r => this.data[op.c].set(r.id, r));
     else op.ids.forEach(id => this.data[op.c].delete(id));
   },
-  stamp(r) { r.updatedAt = new Date().toISOString(); r.updatedBy = Session.user?.email || 'local'; if (!r.createdAt) r.createdAt = r.updatedAt; return r; },
+  stamp(r) { r.updatedAt = new Date().toISOString(); r.updatedBy = Session.user?.email || 'local'; if (!r.createdAt) { r.createdAt = r.updatedAt; r.createdBy = r.updatedBy; } return r; },
   async save(c, recs) {
     recs = (Array.isArray(recs) ? recs : [recs]).map(r => { if (!r.id) r.id = uid(c.slice(0, 2)); return this.stamp(r); });
     const op = { op: 'save', c, records: recs };
@@ -705,6 +706,7 @@ const SCHEMAS = {
       F('numero', 'Número identificado', 'text', { list: 1 }),
       F('arquivo', 'Arquivo', 'text', { list: 1, w: 'full' }),
       F('link', 'Link do arquivo (Drive)', 'link', { list: 1, w: 'full' }),
+      F('createdBy', 'Juntado por', 'by', { list: 1, cel: (v, r) => quemJuntou(v, r) }),
       F('createdAt', 'Juntado ao sistema em', 'stamp', { list: 1 }),
       F('origem', 'RAR de origem', 'text'),
       F('caminho', 'Caminho interno', 'text', { w: 'full' }),
@@ -1154,6 +1156,7 @@ const UI = {
     const hint = f.hint ? `<small>${esc(f.hint)}</small>` : '';
     const gap = isGap(v) ? ' gap' : '';
     let inp = '';
+    if (f.type === 'by') return `<div class="fld"><label>${esc(f.label)}</label><div class="muted" style="padding:8px 0">${ctx.rec ? quemJuntou(v, ctx.rec) : 'você, ao salvar'}</div></div>`;
     if (f.type === 'stamp') return `<div class="fld"><label>${esc(f.label)}</label><div class="muted" style="padding:8px 0">${v ? esc(fmtDateTime(v)) : 'ao salvar'}${ctx.rec?.createdBy ? '' : ''}</div></div>`;
     switch (f.type) {
       case 'long': inp = `<textarea id="${id}" name="${f.k}" rows="3"${req}>${esc(v)}</textarea>`; break;
@@ -1188,7 +1191,7 @@ const UI = {
     }
     return `<div class="fld${f.type === 'long' || f.w === 'full' ? ' full' : ''}${gap}">${lab}${inp}${hint}</div>`;
   },
-  form(schema, rec = {}, ctx = {}) { return `<form class="grid-form" novalidate>${schema.fields.map(f => UI.field(f, rec[f.k], ctx)).join('')}</form>`; },
+  form(schema, rec = {}, ctx = {}) { return `<form class="grid-form" novalidate>${schema.fields.map(f => UI.field(f, rec[f.k], { ...ctx, rec: ctx.rec || (rec.id ? rec : null) })).join('')}</form>`; },
   readForm(form, schema, base = {}) {
     const r = { ...base }; const errs = [];
     for (const f of schema.fields) {
@@ -2518,7 +2521,7 @@ const Consult = {
       ${coll === 'documentos' ? DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}<section class="card flush" id="dt"></section>`;
     if (coll === 'documentos') Consult.bindConferencia(host, e);
     $$('[data-dcom]', host).forEach(b => b.onclick = () => DocComum.definir(e, DB.get('documentos', b.dataset.dcom)));
-    $$('[data-tcab]', host).forEach(b => b.onclick = () => TabelaCt.abrir(e, DB.get('documentos', b.dataset.tcab)));
+    $$('[data-dgver]', host).forEach(b => b.onclick = () => DocGeral.ver(e, DB.get('documentos', b.dataset.dgver)));
     const open = r => coll === 'contratos' ? Consult.contrato360(e, r) : UI.editRecord(coll, r, { ctx });
     dataTable($('#dt'), { id: coll + e.id, rows, schema: sc, filters, sortDefault: coll === 'documentos' ? 'createdAt' : sc.key || (sc.fields.some(f => f.k === 'contrato') ? 'contrato' : null), sortDir: coll === 'documentos' ? -1 : 1, onOpen: open, actions: `<button class="btn primary sm" id="dtNew">${icon('plus')} Novo</button>`, emptyMsg: `Nenhum registro em ${sc.titulo}. Use “Novo” ou importe a planilha.` });
     $('#dtNew').onclick = () => {
@@ -2657,7 +2660,7 @@ const Consult = {
   },
   /** logo depois de juntar documentos: verifica vínculos e confere com a pasta, mostrando o resultado */
   async posJuntada(e) {
-    const semAb = DocComum.semAbrangencia(e).filter(d => Date.now() - new Date(d.createdAt || 0) < 36e5 && !(d.tabela || []).length && !/controle de contratos/i.test(d.tipo || ''));
+    const semAb = DocComum.semAbrangencia(e).filter(d => Date.now() - new Date(d.createdAt || 0) < 36e5 && !(d.tabela || []).length && !d.geral && !/controle de contratos/i.test(d.tipo || ''));
     if (semAb.length) setTimeout(() => { UI.toast(`${semAb.length} documento(s) comum(ns) juntado(s) (ex.: convenção coletiva). Defina para quais contratos vale.`, 'warn', 9000); (DocComum._auto ||= {})[semAb[0].id] = 1; DocComum.definir(e, semAb[0]); }, 1500);
     const k = Vinculos.conflitos(e), n = k.reduce((s, x) => s + x.outros.length, 0);
     const falta = e.pastaContratos && Session.remote ? await Consult.conferir(DB.get('empresas', e.id) || e, true) : null;
@@ -3559,6 +3562,10 @@ const Docs = {
         <div class="btn-row center"><label class="btn ghost sm">Escolher arquivos<input type="file" multiple hidden id="dFiles" accept=".pdf,.xlsx,.zip,.png,.jpg,.jpeg"></label><label class="btn ghost sm">Escolher pasta<input type="file" hidden id="dDir" webkitdirectory multiple></label></div></div>
         <p class="muted small">Arquivos .rar não podem ser lidos pelo navegador: descompacte antes (no Windows: botão direito › Extrair tudo) e arraste a pasta.</p>
         <div id="dList"></div>
+        ${e ? `<div class="dg-box"><b>Esses documentos são:</b>
+          <label class="dg-op"><input type="radio" name="dTipo" value="esp" checked> <span><b>De contratos específicos</b> <small class="muted">contrato, aditivo, apostilamento, OS… — o app identifica o contrato de cada arquivo</small></span></label>
+          <label class="dg-op"><input type="radio" name="dTipo" value="geral"> <span><b>Gerais, valem para vários contratos</b> <small class="muted">CCT, tabela/planilha de repactuação, ata de registro de preços, edital, decreto, ofício-circular…</small></span></label>
+          <div id="dGeral" hidden><p class="muted small">Abrangência — depois da leitura, o app mostra os contratos que ficarão vinculados, para você conferir:</p>${DocGeral.cfgHtml(e, { modo: 'ia' })}</div></div>` : ''}
         <div class="dopts">
           <label class="switch"><input type="checkbox" id="dDrive" ${Escritorio.conectado ? 'checked' : 'disabled'}><span></span>Guardar os arquivos no Google Drive do escritório${Escritorio.st?.conta ? ' (' + esc(Escritorio.st.conta) + ')' : ''}</label>
           <label class="switch"><input type="checkbox" id="dIA" ${Escritorio.conectado && Escritorio.st.ia ? 'checked' : 'disabled'}><span></span>Ler o conteúdo dos PDFs com IA (chave do escritório) e sugerir o preenchimento</label>
@@ -3592,7 +3599,9 @@ const Docs = {
     });
     $('#dFiles', m).onchange = ev => add([...ev.target.files]);
     $('#dDir', m).onchange = ev => add([...ev.target.files]);
-    $('#dGo', m).onclick = () => Docs.processar(e, { drive: $('#dDrive', m).checked, ia: $('#dIA', m).checked });
+    $$('[name="dTipo"]', m).forEach(r => r.onchange = () => { $('#dGeral', m).hidden = r.value !== 'geral' || !r.checked; });
+    if (e) DocGeral.bindCfg(m);
+    $('#dGo', m).onclick = () => Docs.processar(e, { drive: $('#dDrive', m).checked, ia: $('#dIA', m).checked, geral: e && $('[name="dTipo"]:checked', m)?.value === 'geral' ? DocGeral.lerCfg(m) : null });
   },
   drawList() {
     const L = $('#dList'); if (!L) return;
@@ -3674,6 +3683,7 @@ const Docs = {
     }
     UI.closeModal();
     if (!e) return Docs.novaEmpresa(res, planilhas);
+    if (opt.geral) res.forEach(r => r._geral = opt.geral);
     Docs.finalizar(e, res, planilhas);
   },
   async finalizar(e, res, planilhas) {
@@ -3729,6 +3739,7 @@ const Docs = {
     const igual = (f, a, b) => { if (f.type === 'money') return Math.abs((num(a) || 0) - (num(b) || 0)) < 0.01; if (f.type === 'date') return parseDate(a) === parseDate(b); if (f.type === 'doc') return onlyDigits(a) === onlyDigits(b); return norm(a) === norm(b); };
     const card = (r, i) => {
       // convenção coletiva, ata de registro de preços, edital: não é contrato — nunca cria contrato novo; a abrangência é definida depois
+      if (r._geral && !r._comum) { r._comum = true; r.contrato = ''; r.sugestao = ''; if (TabelaCt.eh(r.ia)) { r._tabela = true; r.ia.tipo = 'Controle de contratos (tabela)'; } }
       if (TabelaCt.eh(r.ia) && !r._comum) { r._comum = r._tabela = true; r.ia.tipo = 'Controle de contratos (tabela)'; r.contrato = ''; r.sugestao = ''; }
       if (r.ia && (/\bcct\b|conven[cç][aã]o[- _]coletiva|acordo[- _]coletivo/i.test(r.nome) || DocComum.ehComum({ tipo: r.ia.tipo, arquivo: r.nome })) && !r._comum) {
         r._comum = true; if (/^contrato/i.test(r.ia.tipo || '') && /\bcct\b|conven/i.test(r.nome)) r.ia.tipo = 'Convenção coletiva de trabalho'; r.contrato = ''; r.sugestao = ''; }
@@ -3754,6 +3765,7 @@ const Docs = {
         <header>${icon(ehAditivo ? 'edit' : 'file')}<div><b>${esc(r.nome)}</b><small>${esc(ia.tipo || 'Documento')}${ia.numeroAditivo ? ' · ' + esc(ia.numeroAditivo) : ''}${ia.paginas ? ' · ' + ia.paginas + ' pág.' : ''}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">abrir no Drive</a>` : ''}</small></div>
           <select data-c="${i}"><option value="__novo">+ Criar novo contrato</option><option value="__nenhum" ${r._comum ? 'selected' : ''}>Só registrar o documento (sem contrato)</option>${cs.map(x => `<option value="${esc(x.codigo)}" ${x.codigo === r.contrato ? 'selected' : ''}>${esc(x.codigo)} · ${esc((x.unidade || x.grupo || '').slice(0, 50))}${x.codigo === r.sugestao ? ' (sugestão incerta)' : ''}</option>`).join('')}</select></header>
         <p class="small t-warn" data-w="${i}">${Docs.aviso(e, r, r.contrato)}</p>
+        ${r._geral && !r._tabela ? `<div class="notice soft">${icon('list')}<div><b>Documento geral.</b> Depois de aplicar, o app mostra os contratos que ficarão vinculados a ele (abrangência: ${esc((DocGeral.MODOS.find(x => x[0] === r._geral.modo) || [, ''])[1]).toLowerCase()}), para você conferir.</div></div>` : ''}
         ${r._tabela ? `<div class="notice soft">${icon('list')}<div><b>Tabela com ${r.ia.tabelaContratos.length} contratos.</b> Não é de um contrato só: depois de aplicar, o app abre a conferência da tabela para ligar o documento a cada contrato e lançar o valor repactuado, os retroativos e os pagamentos.</div></div>` : ''}
         ${r.sugestao ? `<p class="small t-warn">${icon('alert')} <b>Ligação incerta:</b> o único contrato parecido é ${esc(r.sugestao)}, mas só pelo nome${Docs.numDoc(r.nome, r.ia) ? ` (o PDF é o nº ${esc(Docs.numDoc(r.nome, r.ia))})` : ''}. Por segurança vai como <b>contrato novo</b>; escolha ${esc(r.sugestao)} no seletor só se tiver certeza.</p>` : r.incerto ? `<p class="small t-warn">${icon('alert')} <b>Ligação incerta</b> (só por semelhança de nome): confira se ${esc(r.contrato)} é mesmo o contrato deste documento.</p>` : ''}
         <p class="muted small">${r.contrato ? `Ligado a <b>${esc(r.contrato)}</b> por ${esc(r.por)}.` : r.sugestao ? '' : 'Não encontrei um contrato correspondente — escolha um ou crie um novo.'}${r.iaErro && r.fileId ? ` <button type="button" class="btn ghost xs" data-reler="${i}">${icon('sync')} Ler de novo com a IA</button>` : ''}${r.iaErro ? ` <span class="t-bad">A IA não conseguiu ler: ${esc(r.iaErro)}</span>` : ''}</p>
@@ -3822,8 +3834,18 @@ const Docs = {
       UI.closeModal();
       UI.toast(`Aplicado: ${saves.contratos.length} contrato(s), ${saves.documentos.length} documento(s), ${saves.maoDeObra.length} posto(s), ${saves.obrigacoes.length} obrigação(ões), ${saves.achados.length} achado(s).`, 'ok', 7000);
       App.render();
-      const tabs = res.filter(r => r._tabela && $(`[data-c="${res.indexOf(r)}"]`, m)?.value === '__nenhum');
-      const prox = () => { const r = tabs.shift(); if (!r) return setTimeout(() => Consult.posJuntada(e), 400); const d = empRecs('documentos', e.id).filter(x => x.arquivo === r.nome).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0]; if (!d) return prox(); DB.save('documentos', { ...d, tabela: r.ia.tabelaContratos.filter(l => l && l.numero) }).then(() => TabelaCt.conciliar(e, DB.get('documentos', d.id) || d, r.ia.tabelaContratos.filter(l => l && l.numero), prox)); };
+      // documentos gerais e tabelas: um a um, a tela de contratos vinculados
+      const fila = res.filter(r => (r._tabela || r._geral) && $(`[data-c="${res.indexOf(r)}"]`, m)?.value === '__nenhum');
+      const prox = async () => {
+        const r = fila.shift(); if (!r) return setTimeout(() => Consult.posJuntada(e), 400);
+        const d = empRecs('documentos', e.id).filter(x => x.arquivo === r.nome).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0]; if (!d) return prox();
+        const linhas = r._tabela ? r.ia.tabelaContratos.filter(l => l && l.numero) : null;
+        await DB.save('documentos', { ...d, ...(linhas ? { tabela: linhas } : {}), ...(r._geral ? { geral: r._geral } : {}), tomador: r.ia?.tomador || d.tomador || '' });
+        const nd = DB.get('documentos', d.id) || d, cfg = r._geral || { modo: 'ia' };
+        if (linhas && cfg.modo === 'ia' && !(cfg.empresas || []).length) return TabelaCt.conciliar(e, nd, linhas, prox);
+        if (DocComum.ehCCT(nd) && cfg.modo === 'ia' && !(cfg.empresas || []).length) return DocComum.assistente(e, nd); // CCT: o assistente lê categoria, funções e base territorial
+        DocGeral.abrir(e, nd, cfg, prox);
+      };
       setTimeout(prox, 300);
     };
   }
@@ -4158,9 +4180,104 @@ const DocComum = {
   avisoHtml(e) {
     const sem = DocComum.semAbrangencia(e), com = empRecs('documentos', e.id).filter(d => d.valePara);
     if (!sem.length && !com.length) return '';
-    return `<div class="notice ${sem.length ? 'warn' : 'soft'}">${icon(sem.length ? 'alert' : 'file')}<div><b>Documentos comuns a vários contratos</b> (convenção coletiva, ata de registro de preços, edital, tabela de repactuação):<ul class="plain dc-av">${[...sem, ...com].map(d => `<li>${icon('file')} ${esc(d.arquivo || d.tipo || 'documento')} — <span class="${d.valePara ? '' : 't-warn'}">${d.valePara ? 'vale para ' + esc(DocComum.rotulo(d)) : 'ligado só ao ' + esc(d.contrato || '—')}</span> ${(d.tabela || []).length > 1 || /controle de contratos/i.test(d.tipo || '') ? `<button type="button" class="link small" data-tcab="${esc(d.id)}">Conferir a tabela</button>` : `<button type="button" class="link small" data-dcom="${esc(d.id)}">Definir abrangência</button>`}</li>`).join('')}</ul></div></div>`;
+    return `<div class="notice ${sem.length ? 'warn' : 'soft'}">${icon(sem.length ? 'alert' : 'file')}<div><b>Documentos comuns a vários contratos</b> (convenção coletiva, tabela de repactuação, ata, edital…):<ul class="plain dc-av">${[...sem, ...com].map(d => `<li>${icon('file')} ${esc(d.arquivo || d.tipo || 'documento')} — <span class="${d.valePara ? '' : 't-warn'}">${d.valePara ? 'vale para ' + esc(DocComum.rotulo(d)) : 'ligado só ao ' + esc(d.contrato || '—')}</span> <button type="button" class="link small" data-dgver="${esc(d.id)}">${d.valePara ? 'Ver / alterar vinculados' : 'Definir vinculados'}</button></li>`).join('')}</ul></div></div>`;
   }
 };
+
+/* =====================================================================
+   DOCUMENTO GERAL (vale para vários contratos/tomadores/estados/empresas):
+   a abrangência é escolhida na juntada e a tela “Contratos vinculados”
+   mostra quais contratos ficam ligados e por quê (dá para marcar/desmarcar).
+   cfg = { modo: 'ia' | 'empresa' | 'uf' | 'tomador', uf, tomadores: [], empresas: [ids] }
+   ===================================================================== */
+const DocGeral = {
+  MODOS: [['ia', 'Deixar a IA identificar pelo conteúdo'], ['empresa', 'Todos os contratos da empresa'], ['uf', 'Um estado'], ['tomador', 'Um ou mais tomadores']],
+  ufs: e => [...new Set(empRecs('contratos', e.id).map(c => DocComum.ufContrato(c)).filter(Boolean))].sort(),
+  tomadores: e => [...new Set(empRecs('contratos', e.id).map(c => tomadorBase(c)))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+  /** controles de abrangência (na juntada e na tela de vinculados) */
+  cfgHtml(e, cfg = {}) {
+    const modo = cfg.modo || 'ia', outras = DB.all('empresas').filter(x => x.id !== e.id && !x.arquivada).sort((a, b) => String(a.fantasia || a.razao).localeCompare(String(b.fantasia || b.razao), 'pt-BR'));
+    return `<div class="dg-cfg">${DocGeral.MODOS.map(([k, l]) => `<label class="dg-op"><input type="radio" name="dgModo" value="${k}" ${modo === k ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+      <div class="dg-sub" data-dgs="uf" ${modo === 'uf' ? '' : 'hidden'}><select id="dgUf">${DocGeral.ufs(e).map(u => `<option ${cfg.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+      <div class="dg-sub dg-tom" data-dgs="tomador" ${modo === 'tomador' ? '' : 'hidden'}>${DocGeral.tomadores(e).map(t => `<label><input type="checkbox" data-dgt="${esc(t)}" ${(cfg.tomadores || []).includes(t) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
+      ${outras.length ? `<details class="dg-emp" ${(cfg.empresas || []).length ? 'open' : ''}><summary>Também para outras empresas do escritório${(cfg.empresas || []).length ? ` (${cfg.empresas.length})` : ''}</summary>${outras.map(x => `<label><input type="checkbox" data-dge="${esc(x.id)}" ${(cfg.empresas || []).includes(x.id) ? 'checked' : ''}> ${esc(x.fantasia || x.razao)}</label>`).join('')}</details>` : ''}</div>`;
+  },
+  bindCfg(host, onChange) {
+    $$('[name="dgModo"]', host).forEach(r => r.onchange = () => { $$('[data-dgs]', host).forEach(x => x.hidden = x.dataset.dgs !== r.value); onChange && onChange(); });
+    $$('#dgUf, [data-dgt], [data-dge]', host).forEach(x => x.onchange = () => onChange && onChange());
+  },
+  lerCfg(host) {
+    return { modo: $('[name="dgModo"]:checked', host)?.value || 'ia', uf: $('#dgUf', host)?.value || '', tomadores: $$('[data-dgt]:checked', host).map(x => x.dataset.dgt), empresas: $$('[data-dge]:checked', host).map(x => x.dataset.dge) };
+  },
+  /** por que cada contrato entra (ou não) */
+  avaliar(e, d, cfg) {
+    const emps = [e, ...(cfg.empresas || []).map(id => DB.get('empresas', id)).filter(Boolean)], out = [];
+    const ativo = c => !/encerrad|rescindid|extint/i.test(c.status || '');
+    const tab = (d.tabela || []).length > 1 ? TabelaCt.casar(e, TabelaCt.juntar(d.tabela)) : null;
+    const ufD = DocComum.ufDe([d.tomador, d.arquivo].join(' ')), wD = TabelaCt.toks(String(d.tomador || '').replace(/v[aá]rios [oó]rg[aã]os.*/i, ''));
+    emps.forEach(x => {
+      const copia = x.id === e.id ? d : empRecs('documentos', x.id).find(y => y.origemDoc === d.id);
+      empRecs('contratos', x.id).forEach(c => {
+        let ok = false, motivo = '';
+        if (cfg.modo === 'empresa') { ok = ativo(c); motivo = ok ? 'todos os contratos da empresa' : 'contrato encerrado'; }
+        else if (cfg.modo === 'uf') { const u = DocComum.ufContrato(c); ok = !!u && u === cfg.uf; motivo = u ? `contrato em ${u}` : 'estado do contrato não identificado'; }
+        else if (cfg.modo === 'tomador') { ok = (cfg.tomadores || []).includes(tomadorBase(c)); motivo = ok ? 'tomador escolhido' : 'outro tomador'; }
+        else if (d.cctInfo) { const k = DocComum.cobre(d.cctInfo, c); ok = k.ok === true; motivo = k.motivo || (k.cobertas || []).length ? (k.motivo || `CCT cobre ${(k.cobertas || []).slice(0, 3).map(f => f.funcao || f).join(', ')}`) : (k.ok === false ? 'fora da categoria/base territorial da CCT' : 'a CCT não diz se cobre este contrato'); }
+        else if (tab && x.id === e.id) { const r = tab.find(t => t.c && t.c.id === c.id); ok = !!r; motivo = r ? `linha da tabela: ${r.x.orgao} ${r.x.numero}` : 'não está na tabela'; }
+        else if (ufD || wD.size) { const t = TabelaCt.toks([c.tomador, c.unidade].join(' ')), u = DocComum.ufContrato(c), com = [...wD].filter(z => t.has(z)); ok = (!ufD || u === ufD) && (!wD.size || com.length > 0); motivo = ok ? `órgão/estado citado no documento${com.length ? ': ' + com.slice(0, 3).join(', ') : ufD ? ': ' + ufD : ''}` : ufD && u && u !== ufD ? `documento de ${ufD}, contrato em ${u}` : 'órgão diferente do citado no documento'; }
+        else motivo = 'a IA não identificou órgão nem estado no documento — marque à mão';
+        const ja = copia?.valePara?.tipo === 'lista' ? copia.valePara.contratos.includes(c.codigo) : null;
+        out.push({ e: x, c, ok: ja === null ? ok : ja, sug: ok, motivo, ja });
+      });
+    });
+    return out;
+  },
+  /** tela “Contratos vinculados” */
+  abrir(e, d, cfg, depois) {
+    d = DB.get('documentos', d.id) || d; cfg = cfg || d.geral || { modo: 'ia' };
+    const L = DocGeral.avaliar(e, d, cfg), grp = {};
+    L.forEach((l, i) => { const k1 = l.e.fantasia || l.e.razao, k2 = DocComum.ufContrato(l.c) || '—', k3 = tomadorBase(l.c); ((grp[k1] ||= {})[k2] ||= {})[k3] ||= []; grp[k1][k2][k3].push(i); });
+    const ord = (a, b) => String(L[a].c.codigo).localeCompare(String(L[b].c.codigo), 'pt-BR', { numeric: true });
+    const lin = i => { const l = L[i]; return `<label class="dg-ct ${l.ok ? 'on' : ''}"><input type="checkbox" data-dgc="${i}" ${l.ok ? 'checked' : ''}><b>${esc(l.c.codigo)}</b> <span>${esc(l.c.numero || '').slice(0, 22)} · ${esc((l.c.unidade || l.c.objeto || '').slice(0, 60))}</span><small class="${l.sug ? '' : 'muted'}">${l.ja !== null && l.ja !== l.sug ? (l.ja ? 'já vinculado · ' : 'desvinculado à mão · ') : ''}${esc(l.motivo)}</small></label>`; };
+    const body = `<div class="dg-top"><div><b>${esc(d.arquivo || d.tipo || 'documento')}</b><small class="muted">${esc(d.tipo || '')}</small></div><span class="muted small" id="dgN"></span></div>
+      <details class="dg-abr"><summary>Abrangência: <b>${esc((DocGeral.MODOS.find(m => m[0] === cfg.modo) || [, ''])[1])}${cfg.modo === 'uf' ? ' — ' + esc(cfg.uf) : cfg.modo === 'tomador' ? ' — ' + (cfg.tomadores || []).length + ' tomador(es)' : ''}</b>${(cfg.empresas || []).length ? ` · + ${cfg.empresas.length} empresa(s)` : ''} <span class="link small">alterar</span></summary>${DocGeral.cfgHtml(e, cfg)}<button class="btn ghost sm" id="dgRe">${icon('sync')} Recalcular</button></details>
+      <div class="btn-row"><button class="link small" id="dgTodos">marcar todos</button> · <button class="link small" id="dgNenhum">desmarcar todos</button> · <button class="link small" id="dgSug">voltar à sugestão</button></div>
+      <div class="dg-lista">${Object.entries(grp).map(([emp, ufs]) => `<h4 class="sec">${esc(emp)}</h4>${Object.entries(ufs).sort().map(([uf, toms]) => `<div class="dg-uf"><b class="dg-ufl">${esc(uf)}</b>${Object.entries(toms).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')).map(([t, is]) => `<div class="dg-tm"><div class="dg-tml">${esc(t)}</div>${is.sort(ord).map(lin).join('')}</div>`).join('')}</div>`).join('')}`).join('')}</div>`;
+    const m = UI.modal({ title: 'Contratos vinculados', sub: 'O documento aparece em “Arquivos no Drive” de cada contrato marcado', wide: true, body,
+      foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="dgOk">${icon('check')} Vincular</button>` });
+    const conta = () => { const n = $$('[data-dgc]:checked', m).length; $('#dgN', m).textContent = `${n} de ${L.length} contrato(s) marcados`; $$('[data-dgc]', m).forEach(x => x.closest('.dg-ct').classList.toggle('on', x.checked)); };
+    $$('[data-dgc]', m).forEach(x => x.onchange = conta); conta();
+    $('#dgTodos', m).onclick = () => { $$('[data-dgc]', m).forEach(x => x.checked = true); conta(); };
+    $('#dgNenhum', m).onclick = () => { $$('[data-dgc]', m).forEach(x => x.checked = false); conta(); };
+    $('#dgSug', m).onclick = () => { $$('[data-dgc]', m).forEach(x => x.checked = L[+x.dataset.dgc].sug); conta(); };
+    DocGeral.bindCfg(m);
+    $('#dgRe', m).onclick = () => { const nc = DocGeral.lerCfg(m); UI.closeModal(); DocGeral.abrir(e, { ...d, valePara: null }, nc, depois); };
+    $('#dgOk', m).onclick = async () => {
+      const sel = $$('[data-dgc]:checked', m).map(x => L[+x.dataset.dgc]), em = new Date().toISOString(), por = {};
+      [e.id, ...(cfg.empresas || [])].forEach(id => por[id] = []); sel.forEach(l => (por[l.e.id] ||= []).push(l.c.codigo));
+      const salvar = [];
+      Object.entries(por).forEach(([id, cods]) => {
+        if (id === e.id) return salvar.push({ ...d, contrato: d.contrato && cods.includes(d.contrato) ? d.contrato : '', geral: cfg, valePara: { tipo: 'lista', contratos: cods, em } });
+        const cp = empRecs('documentos', id).find(y => y.origemDoc === d.id);
+        if (!cp && !cods.length) return;
+        const base = cp || { empresaId: id, origemDoc: d.id, arquivo: d.arquivo, link: d.link, fileId: d.fileId, tipo: d.tipo, numero: d.numero, tomador: d.tomador, paginas: d.paginas, pecas: d.pecas, cctInfo: d.cctInfo, legibilidade: d.legibilidade };
+        salvar.push({ ...base, contrato: '', geral: cfg, valePara: { tipo: 'lista', contratos: cods, em } });
+      });
+      await DB.save('documentos', salvar);
+      UI.closeModal(); UI.toast(`Documento vinculado a ${sel.length} contrato(s)${Object.keys(por).length > 1 ? ` em ${Object.values(por).filter(x => x.length).length} empresa(s)` : ''}.`, 'ok', 7000); App.render(true);
+      const nd = DB.get('documentos', d.id);
+      if (DocComum.ehCCT(nd) && nd.cctInfo && por[e.id].length) setTimeout(() => DocComum.assistente(e, nd, 3), 300); // CCT: segue para o impacto nos custos
+      else depois && depois();
+    };
+  },
+  /** botão “Ver / alterar vinculados” na aba Documentos */
+  ver(e, d) {
+    if ((d.tabela || []).length > 1 || /controle de contratos/i.test(d.tipo || '')) return TabelaCt.abrir(e, d);
+    if (DocComum.ehCCT(d) && !d.cctInfo) return DocComum.assistente(e, d); // a CCT ainda não foi lida: o assistente lê e sugere
+    return DocGeral.abrir(e, d);
+  }
+};
+const quemJuntou = (v, r) => { const em = v || r?.updatedBy || ''; if (!em || em === 'local') return '<span class="muted">—</span>'; const nm = Session.user?.email === em && Session.user.nome ? Session.user.nome : em.split('@')[0]; return `<span title="${esc(em)}">${esc(nm)}</span>`; };
 /* =====================================================================
    CONSULTA DE CNPJ (dados públicos da Receita Federal via BrasilAPI)
    ===================================================================== */
