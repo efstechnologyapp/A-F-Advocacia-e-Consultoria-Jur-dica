@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.40.5';
+const APP_VERSAO = '1.41.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.41.1', data: '01/12/2026', itens: ['Quadro comparativo e planilha comparativa (Excel): nova coluna “Faturamento mensal”, depois do Global — vem da coluna Faturamento Mensal da planilha de controle; sem ela, do último mês faturado lançado no Financeiro ou nas Medições.', 'Quadro comparativo: postos em número de postos (o anexo do contrato traz posto/mês: 72 = 6 postos).'] },
+  { numero: '1.41.0', data: '01/12/2026', itens: ['Conferência planilha/sistema × documentos: o relatório mostra o dado da planilha ou do cadastro; ✓ verde quando o documento lido pela IA confere; legenda vermelha embaixo quando diverge, citando o documento e a cláusula e o que ele diz.', 'Conferidos: nº do contrato, órgão/unidade, vigência atual, limite da vigência total, valor mensal, postos, sindicato e mês-base (pela CCT juntada) e repactuação concedida (aditivo/apostilamento juntado).'] },
   { numero: '1.40.5', data: '30/11/2026', itens: ['Relatório de auditoria: a aba “Relatórios” saiu — a emissão é só pela janela do relatório. A planilha comparativa (Excel) foi para o rodapé da janela e usa os contratos escolhidos nela.', 'Histórico de relatórios no fim da janela: data, hora e quem gerou, abrangência, leitura por IA (completa, parcial ou sem), seções, período, retrato na emissão e “Gerar de novo com os mesmos parâmetros”.'] },
   { numero: '1.40.4', data: '30/11/2026', itens: ['Mão de obra no relatório: sem postos cadastrados, usa os postos lidos do contrato; quando o anexo traz posto/mês (ex.: 72), divide pelos meses da vigência (72 ÷ 12 = 6 postos). Alocação sem folha/remessa aparece como “não comprovada”.', 'Valor total × mensal: a divisão usa os meses da vigência do contrato (6, 12, 24…), não mais 12 fixo.', 'Relatórios: o tomador escolhido ao lado de “Gerar relatório” já vem marcado na janela do relatório.'] },
   { numero: '1.40.3', data: '30/11/2026', itens: ['CCT: a sigla do sindicato na planilha (ex.: SINDILIMPE/ES) passa a ser reconhecida no nome por extenso da convenção (Sind. Trab. Empresas Asseio Cons. Limp.) — antes a CCT de asseio e conservação era descartada para todos os contratos.', 'CCT com base territorial só no estado ("ES", "Espírito Santo") passa a valer para os municípios desse estado.'] },
@@ -3190,7 +3192,7 @@ const Report = {
       ${ins.length ? `<h3>Leitura do período</h3><ul>${ins.map(i => `<li>${Consult.insHtml(i)}</li>`).join('')}</ul>` : ''}</section>`);
     }
     if (o.secs.has('carteira')) sec.push(`<section>${H('Carteira de contratos')}<p>${S.cs.length} contrato(s) cadastrados; ${S.at.length} vigentes; ${S.cs.filter(semVigencia).length} sem data de término identificada; ${S.expir.length} com vigência expirada sem registro de prorrogação.</p>
-      ${tbl(['ID', 'Tomador / unidade', 'Nº', 'Início', 'Término', 'Valor mensal', 'Status'], S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [esc(c.codigo), `${v(tomadorBase(c))}<br><small>${v(c.unidade || c.grupo)}</small>`, v(c.numero), ...(V => [v(fmtDate(V.ini)), v(fmtDate(V.fim)) + AuditCons.fonteHtml(V)])(AuditCons.vig(c)), (X => X.v !== null ? esc(fmtMoney(X.v)) + AuditCons.fonteHtml(X) : v(c.valorMensal))(AuditCons.valor(c)), v(AuditCons.situacao(c))]), 'small')}<p class="r-muted">Entre parênteses, a fonte da informação quando ela não vem de documento juntado (planilha de controle ou cadastro); ⚠ indica que a planilha/cadastro diverge do documento juntado.</p></section>`);
+      ${tbl(['ID', 'Tomador / unidade', 'Nº', 'Início', 'Término', 'Valor mensal', 'Status'], S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [esc(c.codigo), `${v(tomadorBase(c))}<br><small>${v(c.unidade || c.grupo)}</small>${AuditCons.fonteHtml(AuditCons.conf(c, 'unidade'))}`, v(c.numero) + AuditCons.fonteHtml(AuditCons.conf(c, 'numero')), ...(V => [v(fmtDate(V.ini)), v(fmtDate(V.fim)) + AuditCons.fonteHtml(V)])(AuditCons.vig(c)), (X => X.v !== null ? esc(fmtMoney(X.v)) + AuditCons.fonteHtml(X) : v(c.valorMensal))(AuditCons.valor(c)), v(AuditCons.situacao(c))]), 'small')}<p class="r-muted">Os dados são os da planilha de controle ou do cadastro, conferidos com os documentos lidos pela IA: <span class="conf-ok">✓</span> confere com o documento; <span style="color:#b4233c">⚠ em vermelho</span>, diverge do documento citado; entre parênteses, a fonte quando ainda não há documento juntado.</p></section>`);
     if (o.secs.has('controle')) sec.push(...Controle.relatorio(S.cs, H, tbl, AuditCons.ctCols));
     if (o.secs.has('indicadores')) {
       const T = I.map(i => ['inss', 'fgts', 'iss', 'federais', 'outrosTributos'].reduce((s, k) => s + (num(i[k]) || 0), 0));
@@ -3205,7 +3207,7 @@ const Report = {
     if (o.secs.has('maodeobra')) {
       const byC = {}; S.mo.forEach(r => { const k = r.contrato; byC[k] = byC[k] || { p: 0, a: 0, temA: false, prev: 0, ap: 0, div: new Set() }; byC[k].p += num(r.qtdContratada) || 0; byC[k].a += num(r.qtdAlocada) || 0; if (num(r.qtdAlocada) !== null) byC[k].temA = true; byC[k].prev += num(r.custoPrevisto) || 0; byC[k].ap += num(r.custoApurado) || 0; if (r.divergencia) byC[k].div.add(r.divergencia); });
       sec.push(`<section>${H('Mão de obra')}<p>${fmtNum(S.postos)} postos contratados; ${fmtNum(S.alocados)} com alocação comprovada.${S.mo.some(r => r._doc) ? ' <small class="fonte">(onde não há postos cadastrados, os postos vêm do contrato juntado; quando o anexo traz posto/mês, a quantidade foi dividida pelos meses da vigência)</small>' : ''} Custo previsto mensal: ${esc(fmtMoney(S.custoPrev))}${S.custoAp ? `; custo apurado: ${esc(fmtMoney(S.custoAp))}` : ''}.</p>
-      ${Object.keys(byC).length ? tbl(['Contrato', 'Órgão / unidade', 'Postos', 'Alocados', 'Custo previsto', 'Custo apurado', 'Divergências'], Object.entries(byC).sort().map(([k, x]) => [...ct(k), fmtNum(x.p), x.temA ? fmtNum(x.a) : '—', esc(fmtMoney(x.prev)), x.ap ? esc(fmtMoney(x.ap)) : '—', esc([...x.div].join('; '))]), 'small') : ''}</section>`);
+      ${Object.keys(byC).length ? tbl(['Contrato', 'Órgão / unidade', 'Postos', 'Alocados', 'Custo previsto', 'Custo apurado', 'Divergências'], Object.entries(byC).sort().map(([k, x]) => [...ct(k), fmtNum(x.p) + (porCod[k] ? AuditCons.fonteHtml(AuditCons.conf(porCod[k], 'postos')) : ''), x.temA ? fmtNum(x.a) : '—', esc(fmtMoney(x.prev)), x.ap ? esc(fmtMoney(x.ap)) : '—', esc([...x.div].join('; '))]), 'small') : ''}</section>`);
     }
     if (o.secs.has('achados')) {
       const ord = a => ({ 'critico': 0, 'alto': 1, 'medio': 2, 'baixo': 3 })[norm(a.risco)] ?? 4;
@@ -3384,7 +3386,7 @@ const Report = {
   h2 span{color:#b08a4e;margin-right:2mm}h3{font-size:10.5pt;color:#14203a;margin:5mm 0 2mm}section{page-break-inside:auto}
   .r-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin:3mm 0 5mm}.r-kpis div{border:1px solid #e7e0d2;border-left:3px solid #b08a4e;padding:3mm 4mm;border-radius:2mm}.r-kpis b{display:block;font:400 16pt Georgia,serif;color:#14203a}.r-kpis span{color:#6b6f7b;font-size:8.5pt}
   .r-t{width:100%;border-collapse:collapse;margin:2mm 0 4mm}.r-t th{background:#14203a;color:#fff;font-weight:600;text-align:left;padding:1.6mm 2mm;font-size:8pt}.r-t td{border-bottom:1px solid #ece6da;padding:1.5mm 2mm;vertical-align:top}.r-t.small{font-size:7.8pt}.r-t.num td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.r-t tr{page-break-inside:avoid}
-  .pill{display:inline-block;border-radius:2mm;padding:0 1.6mm;font-size:8pt;font-weight:700}.pill.ok{background:#e4f2e8;color:#1f6b3a}.pill.warn{background:#fdf0d8;color:#8a5a0b}.pill.bad{background:#fbe3e6;color:#b4233c}.r-leg{background:#f7f3ea;border-left:1mm solid #b08a3e;padding:2.5mm 3.5mm;margin:3mm 0;font-size:9pt;line-height:1.45;page-break-inside:avoid}.r-leg p{margin:0 0 1.5mm}.r-leg b.t{display:block;margin-bottom:1mm;color:#14203a;font-size:9.5pt}.r-leg .fonte{display:block}.fonte{display:block;font-size:7.5pt;color:#8a8f99;font-style:italic;line-height:1.25;margin-top:1px}.diverge{display:block;font-size:7.5pt;color:#b4233c;line-height:1.25;margin-top:1px}.r-gap{color:#9a6b1e}.r-muted{color:#6b6f7b;font-style:italic}.r-risk.alto,.r-risk.critico{color:#b4233c;font-weight:700}.r-risk.medio{color:#a86a12;font-weight:600}
+  .pill{display:inline-block;border-radius:2mm;padding:0 1.6mm;font-size:8pt;font-weight:700}.pill.ok{background:#e4f2e8;color:#1f6b3a}.pill.warn{background:#fdf0d8;color:#8a5a0b}.pill.bad{background:#fbe3e6;color:#b4233c}.r-leg{background:#f7f3ea;border-left:1mm solid #b08a3e;padding:2.5mm 3.5mm;margin:3mm 0;font-size:9pt;line-height:1.45;page-break-inside:avoid}.r-leg p{margin:0 0 1.5mm}.r-leg b.t{display:block;margin-bottom:1mm;color:#14203a;font-size:9.5pt}.r-leg .fonte{display:block}.fonte{display:block;font-size:7.5pt;color:#8a8f99;font-style:italic;line-height:1.25;margin-top:1px}.diverge{display:block;font-size:7.5pt;color:#b4233c;line-height:1.25;margin-top:1px}.conf-ok{color:#1f8a4c;font-weight:700;margin-left:1mm;font-size:8pt}.r-gap{color:#9a6b1e}.r-muted{color:#6b6f7b;font-style:italic}.r-risk.alto,.r-risk.critico{color:#b4233c;font-weight:700}.r-risk.medio{color:#a86a12;font-weight:600}
   figure{margin:3mm 0 6mm;page-break-inside:avoid}figcaption{font-weight:600;color:#14203a;margin-bottom:1mm}svg{width:100%;height:auto}.grid{stroke:#eee9df}.axis0{stroke:#b9b3a6}.tick{font:9px Arial,sans-serif;fill:#6b6f7b}.xhair,.hit{display:none}
   .legend{display:flex;gap:4mm;flex-wrap:wrap;font-size:8pt;color:#4a4f5c;margin-bottom:1mm}.legend i{display:inline-block;width:3mm;height:3mm;border-radius:1mm;margin-right:1.2mm;vertical-align:-.3mm}
   .r-parecer{border-left:3px solid #b08a4e;padding:2mm 5mm;background:#faf7f0}
@@ -7339,10 +7341,10 @@ const AuditCons = {
       else if (plan) V.nota = temDoc ? (a.vigencia ? 'fonte: planilha — o documento juntado não informa a vigência' : 'fonte: planilha — documentos ainda não analisados') : 'fonte: planilha — contrato não juntado';
       return V;
     }
-    if (dF === c.fim && (!dI || dI === c.inicio)) { V.fonte = 'documento'; return V; }
-    if (c.fim > dF && (new Date(c.fim) - new Date(dF)) / 864e5 > 200) { V.nota = `fonte: ${src} — termo aditivo de prorrogação não juntado (o documento juntado vai até ${fmtDate(dF)})`; V.pend = 'Termo aditivo de prorrogação de prazo'; return V; }
+    if (dF === c.fim && (!dI || dI === c.inicio)) { V.fonte = 'documento'; V.ok = true; V.okTit = AuditCons.okT(c, vg.ref); return V; }
+    if (c.fim > dF && (new Date(c.fim) - new Date(dF)) / 864e5 > 200) { V.diverge = { o: 'vigência', txt: AuditCons.dv(c, vg.ref, `vigência até ${fmtDate(dF)}`, 'se houve prorrogação, juntar o termo aditivo') }; V.pend = 'Termo aditivo de prorrogação de prazo'; return V; }
     if (semDocMarco) { V.nota = `fonte: ${src} — juntar ${low(M.doc)}`; V.pend = M.doc; return V; }
-    V.nota = `fonte: ${src}`; V.diverge = { o: 'vigência', ini: dI, fim: dF, ref: vg.ref || '' };
+    V.diverge = { o: 'vigência', ini: dI, fim: dF, ref: vg.ref || '', txt: AuditCons.dv(c, vg.ref, `${dI ? fmtDate(dI) : '?'} a ${fmtDate(dF)}`) };
     return V;
   },
   /** meses do período a que o "valor total" se refere (vigência do documento; senão a atual; senão 12) */
@@ -7379,21 +7381,81 @@ const AuditCons = {
   /** valor mensal ATUAL (cadastro/planilha) e, se o documento disser outro, de onde vem a diferença */
   valor(c) {
     const vl = c.auditoria?.valores || {}, m1 = num(c.valorMensal), m2 = num(vl.mensal), plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', X = { v: m1 ?? m2, fonte: m1 !== null ? src : 'documento', nota: '', diverge: null };
-    if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) X.fonte = 'documento'; return X; }
+    if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) Object.assign(X, { fonte: 'documento', ok: true, okTit: AuditCons.okT(c, vl.ref) }); return X; }
     const rz = m1 / m2, Mz = AuditCons.meses(c);
-    if (Mz.n > 1 && Math.abs(rz - Mz.n) / Mz.n < .04) { // a planilha/cadastro traz o valor TOTAL do período na coluna de valor mensal: vale o mensal do contrato
-      const g = num(vl.global); return { v: m2, fonte: 'documento', nota: '', diverge: { o: 'valor mensal', txt: `a ${src} traz ${fmtMoney(m1)} como valor mensal; no contrato, ${g && Math.abs(g - m1) / m1 < .02 ? `esse é o valor total (${fmtMoney(m1)} ÷ ${Mz.txt} = ${fmtMoney(m2)}/mês)` : 'o valor mensal é ' + fmtMoney(m2)}${vl.ref ? ' (' + String(vl.ref).slice(0, 60) + ')' : ''} — corrigir a ${src}` } };
-    }
+    if (Mz.n > 1 && Math.abs(rz - Mz.n) / Mz.n < .04) // a planilha/cadastro traz o valor TOTAL do período na coluna de valor mensal: mostra o da planilha e aponta
+      return { v: m1, fonte: src, nota: '', diverge: { o: 'valor mensal', txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês', `o valor da ${src} corresponde ao total de ${Mz.txt}`) } };
     if (c.retro && Math.abs((num(c.retro.valorMensal) || 0) - m1) < 1) X.nota = `fonte: planilha e ${c.retro.arquivo || 'tabela de repactuação'} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo da repactuação`;
-    else if (m1 > m2) X.nota = `fonte: ${src} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo que alterou o valor`;
-    else { X.nota = `fonte: ${src}`; X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '' }; }
+    else if (m1 > m2) X.diverge = { o: 'valor mensal', v: m2, txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês (valor inicial)', 'se houve repactuação ou acréscimo, juntar o termo aditivo ou apostilamento') };
+    else X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '', txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês') };
     return X;
   },
-  /** legenda discreta da fonte e da divergência */
+  /* ===== CONFERÊNCIA planilha/sistema × documentos =====
+     O relatório mostra o dado da planilha/cadastro (é o que se audita). Se o documento lido pela IA confirma: ✓ verde.
+     Se diz outra coisa: legenda vermelha embaixo — "este valor diverge do apresentado no <documento> (<cláusula>): <valor do documento>". */
+  docNome(c) { const n = String(c.auditoria?.identificacao?.numeroContrato || c.numero || '').replace(/^\s*(contrato\s*)?(n[º°o.]?\s*)?/i, '').trim(); return n ? 'Contrato nº ' + n : 'contrato juntado'; },
+  dv(c, ref, val, extra, doc) { const D = doc || AuditCons.docNome(c); return `${/^R\$/.test(String(val)) ? 'este valor' : 'esta informação'} diverge do apresentado ${/^(CCT|convenção)/i.test(D) ? 'na' : 'no'} ${D}${ref ? ` (${String(ref).replace(/\s+/g, ' ').slice(0, 90)})` : ''}: ${val}${extra ? ' — ' + extra : ''}`; },
+  okT(c, ref, doc) { const D = doc || AuditCons.docNome(c); return `confere com ${/^(CCT|convenção)/i.test(D) ? 'a' : 'o'} ${D}${ref ? ` (${String(ref).replace(/\s+/g, ' ').slice(0, 90)})` : ''}`; },
+  /** conferência de um campo: { ok, okTit, diverge:{txt}, nota } ou null (nada a conferir) */
+  conf(c, campo) {
+    const a = c.auditoria || {}, id = a.identificacao || {}, X = (o) => Object.assign({ ok: false, okTit: '', diverge: null, nota: '' }, o);
+    if (!c.auditoria || a.manual) return null;
+    if (campo === 'numero') {
+      const p = Controle.chave(c.numero), d = Controle.chave(id.numeroContrato); if (!p || !d) return null;
+      return p === d ? X({ ok: true, okTit: AuditCons.okT(c, id.ref) }) : X({ diverge: { txt: AuditCons.dv(c, id.ref, id.numeroContrato) } });
+    }
+    if (campo === 'unidade') {
+      const STOP = /^(secretaria|municipal|municipio|estado|estadual|prefeitura|fundo|governo|departamento|publica|publico|social|geral)$/;
+      const tk = t => new Set(norm(t).split(/[^a-z0-9]+/).filter(w => w.length > 3 && !STOP.test(w)));
+      const p = tk(c.unidade || c.grupo), dTxt = id.unidade || id.orgao, d = tk(dTxt); if (!p.size || !d.size) return null;
+      return [...p].some(w => d.has(w)) ? X({ ok: true, okTit: AuditCons.okT(c, id.ref) }) : X({ diverge: { txt: AuditCons.dv(c, id.ref, dTxt) } });
+    }
+    if (campo === 'vigTotal') {
+      const lim = String(a.vigencia?.limite || ''), m = lim.match(/(\d+)\s*\(?[a-z ]*\)?\s*(anos?|meses)/i), ini = [c.vigTotalIni, a.vigencia?.inicio, c.inicio].find(isISO);
+      if (!m || !ini || !isISO(c.vigTotalFim)) return null;
+      const dt = new Date(ini + 'T12:00:00'); /^ano/i.test(m[2]) ? dt.setFullYear(dt.getFullYear() + +m[1]) : dt.setMonth(dt.getMonth() + +m[1]); dt.setDate(dt.getDate() - 1);
+      const esp = dt.toISOString().slice(0, 10), dif = Math.abs(new Date(esp) - new Date(c.vigTotalFim)) / 864e5;
+      return dif <= 3 ? X({ ok: true, okTit: AuditCons.okT(c, a.vigencia?.ref || lim) }) : X({ diverge: { txt: AuditCons.dv(c, a.vigencia?.ref, `limite de ${m[1]} ${m[2].toLowerCase()} — até ${fmtDate(esp)}`) } });
+    }
+    if (campo === 'anual') {
+      const p = num(c.valorAnual), g = num(a.valores?.global); if (p === null || g === null || AuditCons.meses(c).n !== 12) return null;
+      return Math.abs(p - g) / Math.max(p, g) <= .01 ? X({ ok: true, okTit: AuditCons.okT(c, a.valores?.ref) }) : X({ diverge: { txt: AuditCons.dv(c, a.valores?.ref, fmtMoney(g) + ' (valor total de 12 meses)') } });
+    }
+    if (campo === 'postos') {
+      const P = AuditCons.postosDoc(c), p = empRecs('maoDeObra', c.empresaId).filter(r => r.contrato === c.codigo && !r.competencia).reduce((s, r) => s + (num(r.qtdContratada) || 0), 0);
+      if (!P || !p) return null;
+      return Math.abs(p - P.postos) < .01 ? X({ ok: true, okTit: AuditCons.okT(c, 'Anexo I') }) : X({ diverge: { txt: AuditCons.dv(c, 'Anexo I', `${fmtNum(P.postos)} posto(s)`, P.pm ? P.nota : '') } });
+    }
+    return null;
+  },
+  /** CCT juntada × sindicato e mês-base da planilha */
+  confCCT(c, campo) {
+    const X = (o) => Object.assign({ ok: false, okTit: '', diverge: null, nota: '' }, o);
+    const D = Controle.cctDoc(c), todas = DocComum.doContrato(c).filter(d => d.cctInfo), I = D?.cctInfo, nome = I ? 'CCT ' + (I.numero || D.arquivo) : '';
+    if (campo === 'sindicato') {
+      if (!c.sindicato) return null;
+      if (D) return X({ ok: true, okTit: `confere com a ${nome} (${I.sindicatoLaboral || I.categoria || ''})` });
+      const out = todas.find(d => Controle.mesmoSind(c, d.cctInfo) === false); if (!out) return null;
+      return X({ diverge: { txt: AuditCons.dv(c, '', out.cctInfo.sindicatoLaboral || out.cctInfo.categoria || '', 'a convenção juntada não é da categoria deste contrato', 'CCT ' + (out.cctInfo.numero || out.arquivo) + ' juntada') } });
+    }
+    if (campo === 'mesBase') {
+      const m = Controle.MESES.findIndex(x => norm(String(c.mesBase || '')).startsWith(norm(x))), d = I?.dataBase; if (m < 0 || !isISO(d)) return null;
+      return m === +d.slice(5, 7) - 1 ? X({ ok: true, okTit: `confere com a data-base da ${nome}` }) : X({ diverge: { txt: AuditCons.dv(c, '', `${Controle.MESES[+d.slice(5, 7) - 1]} (data-base ${fmtDate(d)})`, '', nome) } });
+    }
+    return null;
+  },
+  /** repactuação que a planilha diz concedida num aditivo/apostilamento: o instrumento foi juntado? */
+  confInstr(c, txt) {
+    const m = String(txt || '').match(/(\d+)\s*[º°o]?\s*(termo aditivo|aditivo|apostilamento|apostila|t\.?\s?a\.?)/i); if (!m) return null;
+    const ap = /apostil/i.test(m[2]), n = m[1], docs = DocComum.doContrato(c).filter(d => !DocComum.ehComum(d));
+    const achou = docs.find(d => { const t = norm([d.arquivo, d.tipo, d.descricao].join(' ')); return new RegExp(`\\b0?${n}\\s*[ºo°]?\\s*`).test(t) && (ap ? /apostil/.test(t) : /aditivo|\bt\.?a\b/.test(t)); });
+    return achou ? { ok: true, okTit: 'confere: ' + (achou.arquivo || 'instrumento juntado'), diverge: null, nota: '' } : { ok: false, diverge: null, nota: `fonte: planilha — juntar o ${n}º ${ap ? 'apostilamento' : 'termo aditivo'}` };
+  },
+  /** ✓ verde (confere) · legenda vermelha (diverge) · nota cinza (fonte sem documento) */
   fonteHtml(X) {
     if (!X) return '';
-    const d = X.diverge, dt = d ? (d.o === 'vigência' ? `${d.ini ? fmtDate(d.ini) : '?'} a ${d.fim ? fmtDate(d.fim) : '?'}` : fmtMoney(d.v)) : '';
-    return `${X.nota ? `<small class="fonte">(${esc(X.nota)})</small>` : ''}${d ? `<small class="diverge">⚠ ${d.txt ? 'a informação diverge do documento juntado: ' + esc(d.txt) : `a informação da ${esc(X.fonte)} diverge do documento juntado: ${esc(d.o)} ${esc(dt)}${d.ref ? ` (${esc(String(d.ref).slice(0, 110))})` : ''}`}</small>` : ''}`;
+    const d = X.diverge, dt = d && !d.txt ? (d.o === 'vigência' ? `${d.ini ? fmtDate(d.ini) : '?'} a ${d.fim ? fmtDate(d.fim) : '?'}` : fmtMoney(d.v)) : '';
+    return `${X.ok && !d ? `<span class="conf-ok" title="${esc(X.okTit || 'confere com o documento juntado')}">✓</span>` : ''}${X.nota ? `<small class="fonte">(${esc(X.nota)})</small>` : ''}${d ? `<small class="diverge">⚠ ${esc(d.txt || `este valor diverge do apresentado no documento juntado${d.ref ? ` (${String(d.ref).slice(0, 90)})` : ''}: ${dt}`)}</small>` : ''}`;
   },
   /** achado da IA que a planilha desmente (ex.: "vigência encerrada sem aditivo", mas a planilha mostra prorrogado) */
   achadoNota(c, txt) {
@@ -7753,9 +7815,18 @@ const AuditCons = {
   },
 
   /* ---------- quadro comparativo e relatório geral ---------- */
+  /** faturamento mensal: o da planilha de controle; sem ele, o último mês faturado lançado no app (financeiro ou medições) */
+  fat(c) {
+    if (num(c.faturamentoMensal) !== null) return { v: num(c.faturamentoMensal), nota: c.controle ? 'fonte: planilha' : '' };
+    const ult = (L, k) => { const cs = L.filter(r => r.competencia && num(r[k])).map(r => r.competencia).sort(); if (!cs.length) return null; const m = cs.pop(); return { m, v: L.filter(r => r.competencia === m).reduce((t, r) => t + (num(r[k]) || 0), 0) }; };
+    const F = ult(empRecs('financeiro', c.empresaId).filter(r => r.contrato === c.codigo && r.tipo === 'Receita'), 'realizado');
+    if (F) return { v: F.v, nota: `${fmtComp(F.m)}, lançamentos financeiros` };
+    const M = ult(empRecs('medicoes', c.empresaId).filter(r => r.contrato === c.codigo), 'valorFaturado');
+    return M ? { v: M.v, nota: `${fmtComp(M.m)}, medições` } : null;
+  },
   linha(c) {
     const a = c.auditoria || {}, V = AuditCons.vig(c), val = a.valores || {}, n = AuditCons.riscos(c);
-    const postos = (a.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0);
+    const postos = AuditCons.postosDoc(c)?.postos || 0; // em postos (o anexo costuma trazer posto/mês)
     const sn = k => `${AuditCons.t(a[k]?.preve)} / ${AuditCons.t(a[k]?.houve)}`;
     return { c, a, V, R: AuditCons.reaj(c), P: AuditCons.docPend(c), X: AuditCons.valor(c), mensal: AuditCons.valor(c).v, global: AuditCons.valor(c).fonte === 'documento' && num(val.global) ? num(val.global) : num(c.valorAnual) ?? num(val.global), postos: postos || null, n, sn,
       orgao: comUF(a.identificacao?.orgao || tomadorBase(c), c), unidade: a.identificacao?.unidade || c.unidade || '', numero: a.identificacao?.numeroContrato || c.numero || '' };
@@ -7766,9 +7837,9 @@ const AuditCons = {
     const ops = []; L.forEach(l => (l.a.oportunidades || []).forEach(o => ops.push([l.c.codigo, l.numero, o.descricao || '', o.fundamento || '', o.ref || ''])));
     download(XLSX.write([
       { name: 'Comparativo', title: 'AUDITORIA CONSULTIVA — QUADRO COMPARATIVO', subtitle: sub,
-        headers: ['Contrato', 'Nº contrato', 'Órgão', 'Unidade', 'Início', 'Término', 'Dias p/ vencer', 'Prorrogável', 'Documento pendente (vigência)', 'Valor mensal (R$)', 'Valor global (R$)', 'Postos', 'Reajuste/repactuação/revisão/reequilíbrio — previsto', 'Já houve (quando)', 'Próximo reajuste', 'CCT', 'Impacto mensal da CCT (R$)', 'Repactuação pela CCT pedida?', 'Riscos altos', 'Riscos médios', 'Riscos baixos', 'Oportunidades', 'Documentos faltantes', 'Alerta de consistência', 'Analisado em'],
+        headers: ['Contrato', 'Nº contrato', 'Órgão', 'Unidade', 'Início', 'Término', 'Dias p/ vencer', 'Prorrogável', 'Documento pendente (vigência)', 'Valor mensal (R$)', 'Valor global (R$)', 'Faturamento mensal (R$)', 'Postos', 'Reajuste/repactuação/revisão/reequilíbrio — previsto', 'Já houve (quando)', 'Próximo reajuste', 'CCT', 'Impacto mensal da CCT (R$)', 'Repactuação pela CCT pedida?', 'Riscos altos', 'Riscos médios', 'Riscos baixos', 'Oportunidades', 'Documentos faltantes', 'Alerta de consistência', 'Analisado em'],
         types: ['text', 'text', 'text', 'text', 'text', 'text', 'num', 'text', 'text', 'money', 'money', 'num', 'text', 'text', 'text', 'text', 'money', 'text', 'num', 'num', 'num', 'num', 'text', 'text', 'text'],
-        rows: L.map(l => [l.c.codigo, l.numero, l.orgao, l.unidade, fmtDate(l.V.ini), fmtDate(l.V.fim), isISO(l.V.fim) ? daysUntil(l.V.fim) : '', AuditCons.t(l.V.prorr), l.P ? l.P.doc + (l.P.juntado ? ' (já juntado — reanalisar)' : '') : '', l.mensal ?? '', l.global ?? '', l.postos ?? '', l.R.preve, l.R.houve + (l.R.quando ? ' (' + l.R.quando + ')' : ''), l.R.prox ? fmtDate(l.R.prox) : '', ...(K => K ? [AuditCons.cctTxt(K), K.imp ?? '', AuditCons.t(K.x.repactuacaoPedida)] : ['', '', ''])(AuditCons.cct(l.c)), l.n.Alto, l.n.Médio, l.n.Baixo, (l.a.oportunidades || []).length, (l.a.documentosFaltantes || []).join('; '), l.a.alerta || '', l.a.em ? fmtDateTime(l.a.em) : 'não analisado']) },
+        rows: L.map(l => [l.c.codigo, l.numero, l.orgao, l.unidade, fmtDate(l.V.ini), fmtDate(l.V.fim), isISO(l.V.fim) ? daysUntil(l.V.fim) : '', AuditCons.t(l.V.prorr), l.P ? l.P.doc + (l.P.juntado ? ' (já juntado — reanalisar)' : '') : '', l.mensal ?? '', l.global ?? '', AuditCons.fat(l.c)?.v ?? '', l.postos ?? '', l.R.preve, l.R.houve + (l.R.quando ? ' (' + l.R.quando + ')' : ''), l.R.prox ? fmtDate(l.R.prox) : '', ...(K => K ? [AuditCons.cctTxt(K), K.imp ?? '', AuditCons.t(K.x.repactuacaoPedida)] : ['', '', ''])(AuditCons.cct(l.c)), l.n.Alto, l.n.Médio, l.n.Baixo, (l.a.oportunidades || []).length, (l.a.documentosFaltantes || []).join('; '), l.a.alerta || '', l.a.em ? fmtDateTime(l.a.em) : 'não analisado']) },
       { name: 'Riscos', title: 'RISCOS POR CONTRATO', subtitle: sub, headers: ['Contrato', 'Nº', 'Tipo', 'Nível', 'Risco', 'Consequência', 'Providência', 'Setor', 'Referência'], types: Array(9).fill('text'), rows: riscos },
       { name: 'Oportunidades', title: 'OPORTUNIDADES DE ATUALIZAÇÃO FINANCEIRA', subtitle: sub, headers: ['Contrato', 'Nº', 'Oportunidade', 'Fundamento', 'Referência'], types: Array(5).fill('text'), rows: ops }
     ]), `Auditoria_consultiva_${(e.fantasia || e.razao).replace(/[^\w]+/g, '_')}_${todayISO()}.xlsx`);
@@ -7812,7 +7883,7 @@ const AuditCons = {
       <p>Documentos que não estão no sistema e são necessários para concluir a auditoria — em especial, para fixar o início e o término da vigência. Recomenda-se solicitá-los à empresa.</p>
       ${Object.keys(porDoc).length ? `<h3>Para fixar a vigência</h3><ul>${Object.entries(porDoc).map(([d, cs]) => `<li><b>${esc(d)}</b> — ${cs.length} contrato(s): ${esc(cs.join(', '))}</li>`).join('')}</ul>` : ''}
       ${tbl(['Contrato', 'Órgão / unidade', 'Vigência — documento pendente', 'Outros documentos apontados pela auditoria'], pend.map(x => [...AuditCons.ctCols(x.l.c), x.P ? `<b>${esc(x.P.doc)}</b><br><small>${esc(x.P.motivo)}</small>` : '—', x.outros.length ? x.outros.map(esc).join('<br>') : '—']), 'small')}</section>`);
-    out.push(`<section>${H('Quadro comparativo dos contratos')}${tbl(['Contrato', 'Órgão / unidade', 'Vigência', 'Mensal', 'Global', 'Postos', 'Reajuste / repactuação / revisão / reequilíbrio', 'Riscos A/M/B'], L.map(l => [...AuditCons.ctCols(l.c), `${l.V.ini ? esc(fmtDate(l.V.ini)) : '—'}<br>${l.V.fim ? esc(fmtDate(l.V.fim)) : '—'}${AuditCons.fonteHtml(l.V)}${l.P && !l.V.nota ? `<br><small class="r-gap">pendente: ${esc(l.P.doc)}</small>` : ''}`, l.mensal !== null ? `<span class="nw">${esc(fmtMoney(l.mensal))}</span>${AuditCons.fonteHtml(l.X)}` : '—', l.global !== null ? `<span class="nw">${esc(fmtMoney(l.global))}</span>` : '—', l.postos ? fmtNum(l.postos) : '—', `<small>Previsto: <b>${esc(l.R.preve)}</b><br>Já houve: <b>${esc(l.R.houve)}</b>${l.R.quando ? ' (' + esc(String(l.R.quando).slice(0, 60)) + ')' : ''}${l.R.nota ? `<span class="fonte">(${esc(l.R.nota)})</span>` : ''}${l.R.prox ? `<br>Próximo: <b>${esc(fmtDate(l.R.prox))}</b>` : ''}</small>`, l.c.auditoria ? `${l.n.Alto}/${l.n.Médio}/${l.n.Baixo}${l.a.alerta ? '<br><b class="r-gap">⚠ docs inconsistentes</b>' : ''}` : '<i class="r-gap">sem análise</i>']), 'small cmp')}<p class="r-muted">Reajuste, repactuação, revisão e reequilíbrio são tratados como um só tema: se o contrato prevê, se já houve e quando é o próximo. Riscos A/M/B: quantidade de riscos alto / médio / baixo apontados na ficha.</p>${AuditCons.legHtml()}</section>`);
+    out.push(`<section>${H('Quadro comparativo dos contratos')}${tbl(['Contrato', 'Órgão / unidade', 'Vigência', 'Mensal', 'Global', 'Faturamento mensal', 'Postos', 'Reajuste / repactuação / revisão / reequilíbrio', 'Riscos A/M/B'], L.map(l => [...AuditCons.ctCols(l.c), `${l.V.ini ? esc(fmtDate(l.V.ini)) : '—'}<br>${l.V.fim ? esc(fmtDate(l.V.fim)) : '—'}${AuditCons.fonteHtml(l.V)}${l.P && !l.V.nota ? `<br><small class="r-gap">pendente: ${esc(l.P.doc)}</small>` : ''}`, l.mensal !== null ? `<span class="nw">${esc(fmtMoney(l.mensal))}</span>${AuditCons.fonteHtml(l.X)}` : '—', l.global !== null ? `<span class="nw">${esc(fmtMoney(l.global))}</span>` : '—', (F => F ? `<span class="nw">${esc(fmtMoney(F.v))}</span>${F.nota ? `<small class="fonte">(${esc(F.nota)})</small>` : ''}` : '—')(AuditCons.fat(l.c)), l.postos ? fmtNum(l.postos) : '—', `<small>Previsto: <b>${esc(l.R.preve)}</b><br>Já houve: <b>${esc(l.R.houve)}</b>${l.R.quando ? ' (' + esc(String(l.R.quando).slice(0, 60)) + ')' : ''}${l.R.nota ? `<span class="fonte">(${esc(l.R.nota)})</span>` : ''}${l.R.prox ? `<br>Próximo: <b>${esc(fmtDate(l.R.prox))}</b>` : ''}</small>`, l.c.auditoria ? `${l.n.Alto}/${l.n.Médio}/${l.n.Baixo}${l.a.alerta ? '<br><b class="r-gap">⚠ docs inconsistentes</b>' : ''}` : '<i class="r-gap">sem análise</i>']), 'small cmp')}<p class="r-muted">Reajuste, repactuação, revisão e reequilíbrio são tratados como um só tema: se o contrato prevê, se já houve e quando é o próximo. Riscos A/M/B: quantidade de riscos alto / médio / baixo apontados na ficha.</p>${AuditCons.legHtml()}</section>`);
     out.push(`<section>${H('Fichas individuais dos contratos')}${feitos.length ? AuditCons.legHtml() +  feitos.map(l => `<div class="r-ficha"><h3>${esc(l.c.codigo)} — ${esc(l.orgao)}${l.unidade ? ' · ' + esc(l.unidade) : ''}</h3>${AuditCons.fichaHtml(l.c, true)}</div>`).join('') : '<p>Nenhum contrato analisado ainda. Use “Auditoria consultiva (IA)” no painel da empresa.</p>'}</section>`);
     return out.join('');
   }
@@ -7935,7 +8006,7 @@ const Controle = {
   /* ---------- leitura da planilha ---------- */
   COLS: { item: /^item$/, ambito: /ambito/, contratante: /contratante/, numero: /n.*ano do contrato|^n[ºo°]?\s*(do )?contrato/, objeto: /^objeto/,
     vtIni: /vigencia total.*inicio/, vtFim: /vigencia total.*(limite|final|fim)/, vaIni: /vigencia atual.*inicio/, vaFim: /vigencia atual.*(final|fim)/,
-    renovPrev: /previsao.*renov/, renovEnvio: /(data )?envio.*renov/, valorMensal: /^valor mensal/, valorAnual: /^valor anual/,
+    renovPrev: /previsao.*renov/, renovEnvio: /(data )?envio.*renov/, valorMensal: /^valor mensal/, valorAnual: /^valor anual/, faturamento: /^faturamento/,
     cctVigente: /^cct vigente/, sindicato: /^sindicato/, mesBase: /mes base|mes-base/, observacoes: /^observ/, contatos: /^contato/ },
   /** acha a aba no formato do controle e devolve as linhas como objetos; null se não for este formato */
   ler(book) {
@@ -7952,7 +8023,7 @@ const Controle = {
         if (!g('numero') && !g('contratante')) return;
         out.push({ item: g('item'), ambito: g('ambito'), contratante: g('contratante').replace(/\s*[-–=—]\s*$/, ''), numero: g('numero'), objeto: g('objeto'),
           vtIni: Controle.data(r[idx.vtIni]), vtFim: Controle.data(r[idx.vtFim]), vaIni: Controle.data(r[idx.vaIni]), vaFim: Controle.data(r[idx.vaFim]),
-          renovPrev: g('renovPrev'), renovEnvio: Controle.data(r[idx.renovEnvio]), valorMensal: Controle.valor(g('valorMensal')), valorAnual: Controle.valor(g('valorAnual')),
+          renovPrev: g('renovPrev'), renovEnvio: Controle.data(r[idx.renovEnvio]), valorMensal: Controle.valor(g('valorMensal')), valorAnual: Controle.valor(g('valorAnual')), faturamento: Controle.valor(g('faturamento')),
           cctVigente: g('cctVigente'), sindicato: g('sindicato'), mesBase: g('mesBase'), observacoes: g('observacoes'), contatos: g('contatos'),
           repact: anos.map(([ano, i]) => Controle.status(ano, String(r[i] ?? '').trim())).filter(x => x.texto) });
       });
@@ -8041,6 +8112,7 @@ const Controle = {
     const dm = num(c?.auditoria?.valores?.mensal), dg = num(c?.auditoria?.valores?.global), xm = num(x.valorMensal), totalComoMensal = dm && xm && (n => n > 1 && Math.abs(xm / dm - n) / n < .04)(AuditCons.meses(c).n) && (!dg || Math.abs(dg - xm) / xm < .02);
     if (totalComoMensal) d.push({ k: '_info', rot: 'Valor mensal', txt: `<span class="t-warn">⚠ Valor mensal não importado: a planilha traz ${esc(fmtMoney(xm))}, que no contrato juntado é o valor <b>total</b> (mensal: ${esc(fmtMoney(dm))}) — corrigir a planilha</span>` });
     else { put('valorMensal', 'Valor mensal', x.valorMensal, fmtMoney); put('valorAnual', 'Valor anual', x.valorAnual, fmtMoney); }
+    if (num(x.faturamento)) put('faturamentoMensal', 'Faturamento mensal', x.faturamento, fmtMoney);
     put('sindicato', 'Sindicato', x.sindicato); put('mesBase', 'Mês-base', x.mesBase); put('ambito', 'Âmbito', x.ambito);
     put('renovEnvio', 'Pedido de renovação enviado', x.renovEnvio, fmtDate); put('contatos', 'Contatos', x.contatos); put('observacoes', 'Observações', x.observacoes);
     const rp = JSON.stringify((x.repact || []).map(r => [r.ano, r.texto])), ra = JSON.stringify((c?.repact || []).map(r => [r.ano, r.texto]));
@@ -8149,7 +8221,7 @@ const Controle = {
       if (!D && c.sindicato) return `<span class="pill warn">CCT não juntada</span><br><small>${esc(c.sindicato)}</small>`;
       return `<span class="pill ok">Já incluída no preço</span><br><small>${D ? 'CCT ' + esc(D.cctInfo.numero || D.arquivo) + ' · ' : ''}${Controle.mesBase(c, D?.cctInfo) >= 0 ? `reajuste de 01/${String(Controle.mesBase(c, D?.cctInfo) + 1).padStart(2, '0')}/${ano} na proposta` : 'na proposta'}</small>`;
     }
-    return `<b>${esc(r.situacao)}</b>${r.instrumento ? '<br><small>' + esc(r.instrumento) + '</small>' : ''}${r.data ? '<br><small>' + esc(fmtDate(r.data)) + '</small>' : ''}${r.retroativo ? '<br><small>retroativo ' + esc(fmtMoney(r.retroativo)) + '</small>' : ''}`;
+    return `<b>${esc(r.situacao)}</b>${r.instrumento ? '<br><small>' + esc(r.instrumento) + '</small>' + (r.situacao === 'Concedido' ? AuditCons.fonteHtml(AuditCons.confInstr(c, r.instrumento)) : '') : ''}${r.data ? '<br><small>' + esc(fmtDate(r.data)) + '</small>' : ''}${r.retroativo ? '<br><small>retroativo ' + esc(fmtMoney(r.retroativo)) + '</small>' : ''}`;
   },
   /** legenda automática: uma por convenção juntada, com abrangência e a situação dos contratos, caso a caso */
   legendaCCT(cs) {
@@ -8217,7 +8289,7 @@ const Controle = {
     sec.push(`<section>${H('Vigência e renovação')}
       <div class="r-kpis"><div><b>${T.venc.length}</b><span>vencidos</span></div><div><b>${T.aten.length}</b><span>a programar / atenção</span></div><div><b>${T.sol.length}</b><span>renovação solicitada</span></div><div><b>${T.semVig.length}</b><span>sem vigência informada</span></div></div>
       <p>Critério: o pedido de renovação deve ser feito até 90 dias antes do fim da vigência atual; contratos com a vigência atual no limite da vigência total não podem ser prorrogados.</p>
-      ${T.R.filter(x => x.r.cls !== 'ok').length ? tbl(['Contrato', 'Órgão / unidade', 'Vigência atual', 'Vigência total (limite)', 'Dias', 'Situação', 'Pedido enviado'], ord(T.R.filter(x => x.r.cls !== 'ok')).map(({ c, r }) => [...cols(c), `${v0(fmtDate(c.inicio))}<br>${v0(fmtDate(c.fim))}${AuditCons.fonteHtml(AuditCons.vig(c))}`, v0(fmtDate(c.vigTotalFim)), r.dias ?? '—', `<span class="${r.cls === 'bad' ? 'r-gap' : ''}">${esc(r.rot)}</span>`, v0(fmtDate(c.renovEnvio))]), 'small') : '<p>Nenhum contrato com pendência de renovação.</p>'}</section>`);
+      ${T.R.filter(x => x.r.cls !== 'ok').length ? tbl(['Contrato', 'Órgão / unidade', 'Vigência atual', 'Vigência total (limite)', 'Dias', 'Situação', 'Pedido enviado'], ord(T.R.filter(x => x.r.cls !== 'ok')).map(({ c, r }) => [...cols(c), `${v0(fmtDate(c.inicio))}<br>${v0(fmtDate(c.fim))}${AuditCons.fonteHtml(AuditCons.vig(c))}`, v0(fmtDate(c.vigTotalFim)) + AuditCons.fonteHtml(AuditCons.conf(c, 'vigTotal')), r.dias ?? '—', `<span class="${r.cls === 'bad' ? 'r-gap' : ''}">${esc(r.rot)}</span>`, v0(fmtDate(c.renovEnvio))]), 'small') : '<p>Nenhum contrato com pendência de renovação.</p>'}</section>`);
     // repactuação por CCT/ano
     const comRp = cs.filter(c => (c.repact || []).length);
     const cont = ano => { const o = {}; comRp.forEach(c => { const r = Controle.rp(c, ano); if (r) o[r.situacao] = (o[r.situacao] || 0) + 1; }); return o; };
@@ -8225,7 +8297,7 @@ const Controle = {
       ${Controle.legendaCCT(cs)}
       ${tbl(['Situação', ...anos.map(a => 'CCT ' + a)], [...new Set(anos.flatMap(a => Object.keys(cont(a))))].sort().map(s => [esc(s), ...anos.map(a => cont(a)[s] || '—')]), 'small')}
       <p>Retroativos registrados na planilha: <b>${esc(fmtMoney(T.retro))}</b> (soma dos valores informados como retroativo).</p>
-      ${tbl(['Contrato', 'Órgão / unidade', 'Sindicato / mês-base', ...anos.map(a => 'CCT ' + a), 'Próxima repactuação'], comRp.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [...cols(c), `${v0(c.sindicato)}<br><small>${v0(c.mesBase)}</small>`, ...anos.map(a => Controle.celCCT(c, a)), Controle.proxHtml(c)]), 'small')}</section>`);
+      ${tbl(['Contrato', 'Órgão / unidade', 'Sindicato / mês-base', ...anos.map(a => 'CCT ' + a), 'Próxima repactuação'], comRp.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [...cols(c), `${v0(c.sindicato)}${AuditCons.fonteHtml(AuditCons.confCCT(c, 'sindicato'))}<br><small>${v0(c.mesBase)}</small>${AuditCons.fonteHtml(AuditCons.confCCT(c, 'mesBase'))}`, ...anos.map(a => Controle.celCCT(c, a)), Controle.proxHtml(c)]), 'small')}</section>`);
     // retroativos (tabela de repactuação juntada): o que já foi pago e o que está em aberto
     const comRt = cs.filter(c => c.retro && (c.retro.retroativos || []).length), abT = comRt.reduce((s, c) => s + TabelaCt.emAberto(c.retro), 0), totT = comRt.reduce((s, c) => s + c.retro.retroativos.reduce((a, r) => a + (num(r.valor) || 0), 0), 0);
     if (comRt.length) sec.push(`<section>${H('Retroativos de repactuação: pagos e em aberto')}
