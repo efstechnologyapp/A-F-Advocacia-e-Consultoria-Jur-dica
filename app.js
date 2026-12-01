@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.41.2';
+const APP_VERSAO = '1.41.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.41.3', data: '01/12/2026', itens: ['CCT de outra categoria vinculada ao contrato (ex.: limpeza num contrato de cozinheiras) não é mais enviada à IA na análise.', 'Oportunidade de repactuação apontada pela IA com base numa CCT de outra categoria ganha legenda vermelha no relatório, na ficha e na planilha comparativa.'] },
   { numero: '1.41.2', data: '01/12/2026', itens: ['Quadro comparativo: fonte menor e colunas reajustadas para caber na página.', 'Contratos críticos: cada linha diz o problema (documentos inconsistentes, risco alto com a descrição, vigência vencida, vencimento em 90 dias) e o que fazer, com o responsável — no lugar de “risco alto”.', 'Postos: reconhece posto/mês também quando a IA traz o salário (24 em R$ 10.272,98/mês = 2 postos); quando não fecha número inteiro (2 posto-mês em 12 meses), mostra “2 posto-mês” e explica, em vez de 0,17 posto.', 'Mão de obra: não duplica o custo nem repete “valor total ÷ 12” quando há registros sem dados apurados.'] },
   { numero: '1.41.1', data: '01/12/2026', itens: ['Quadro comparativo e planilha comparativa (Excel): nova coluna “Faturamento mensal”, depois do Global — vem da coluna Faturamento Mensal da planilha de controle; sem ela, do último mês faturado lançado no Financeiro ou nas Medições.', 'Quadro comparativo: postos em número de postos (o anexo do contrato traz posto/mês: 72 = 6 postos).'] },
   { numero: '1.41.0', data: '01/12/2026', itens: ['Conferência planilha/sistema × documentos: o relatório mostra o dado da planilha ou do cadastro; ✓ verde quando o documento lido pela IA confere; legenda vermelha embaixo quando diverge, citando o documento e a cláusula e o que ele diz.', 'Conferidos: nº do contrato, órgão/unidade, vigência atual, limite da vigência total, valor mensal, postos, sindicato e mês-base (pela CCT juntada) e repactuação concedida (aditivo/apostilamento juntado).'] },
@@ -7309,8 +7310,15 @@ const AuditCons = {
   /** arquivos do contrato no Drive (inventário documental ligado ao contrato) */
   arquivos(e, c) {
     const vistos = new Set();
-    return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
+    // CCT vinculada de outra categoria (ex.: limpeza num contrato de cozinheiras) não vai para a leitura da IA
+    return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false)).map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
       .filter(a => a.fileId && !vistos.has(a.fileId) && vistos.add(a.fileId));
+  },
+  /** oportunidade de repactuação baseada numa CCT de outra categoria: legenda vermelha */
+  opDiv(c, o) {
+    if (!/\bcct\b|conven[cç][aã]o coletiva|repactua/i.test([o.descricao, o.fundamento].join(' ')) || Controle.cctDoc(c)) return '';
+    const out = DocComum.doContrato(c).find(d => d.cctInfo && Controle.mesmoSind(c, d.cctInfo) === false); if (!out) return '';
+    return `esta informação diverge: a CCT ${out.cctInfo.numero || out.arquivo || ''} usada pela IA não é da categoria deste contrato (${c.sindicato}) — juntar a CCT da categoria e refazer a análise`;
   },
   sn: v => { const t = String(v || '').trim(); return /^sim/i.test(t) ? 'sim' : /^n[ãa]o\b(?! ident)/i.test(t) && !/identific/i.test(t) ? 'nao' : 'ni'; },
   pillSN: v => { const k = AuditCons.sn(v); return `<span class="ac-sn ${k}">${k === 'sim' ? 'Sim' : k === 'nao' ? 'Não' : 'Não identificado'}</span>`; },
@@ -7718,7 +7726,7 @@ const AuditCons = {
       <h4>Conclusões da auditoria</h4>
       <p><b>Viabilidade econômico-financeira:</b> ${esc(t(a.viabilidade))}</p>
       ${rs.length ? `<table class="${rel ? 'r-t small' : 'mini ac-rs'}"><thead><tr><th>Risco</th><th>Nível</th><th>Consequência</th><th>Providência</th><th>Setor</th></tr></thead><tbody>${rs.map(x => `<tr><td><b>${esc(x.tipo || '')}</b> ${esc(x.descricao || '')}${ref(x)}${AuditCons.achadoNota(c, x.descricao)}</td><td><span class="${rel ? 'r-risk' : 'ac-nv'} ${nv(x.nivel)}">${esc(x.nivel || '')}</span></td><td>${esc(x.consequencia || '')}</td><td>${esc(x.providencia || '')}</td><td>${esc(x.setor || '')}</td></tr>`).join('')}</tbody></table>` : `<p><i>Nenhum risco apontado.</i></p>`}
-      <h4>Oportunidades de repactuação ou recuperação de valores</h4>${(a.oportunidades || []).length ? `<ul>${a.oportunidades.map(o => `<li>${esc(o.descricao || '')}${o.fundamento ? ' — ' + esc(o.fundamento) : ''}${ref(o)}</li>`).join('')}</ul>` : '<p><i>Nenhuma identificada com os documentos disponíveis.</i></p>'}
+      <h4>Oportunidades de repactuação ou recuperação de valores</h4>${(a.oportunidades || []).length ? `<ul>${a.oportunidades.map(o => `<li>${esc(o.descricao || '')}${o.fundamento ? ' — ' + esc(o.fundamento) : ''}${ref(o)}${(t => t ? `<small class="diverge">⚠ ${esc(t)}</small>` : '')(AuditCons.opDiv(c, o))}</li>`).join('')}</ul>` : '<p><i>Nenhuma identificada com os documentos disponíveis.</i></p>'}
       <h4>Acompanhamento preventivo</h4>${lista(a.acompanhamento)}
       <h4>Documentos analisados</h4>${lista(a.documentosAnalisados || a.arquivos)}
       <h4>Documentos adicionais necessários</h4>${lista(a.documentosFaltantes)}
@@ -7842,7 +7850,7 @@ const AuditCons = {
   planilha(e, cs) {
     const L = cs.map(AuditCons.linha), sub = `${e.razao} — quadro comparativo da auditoria consultiva em ${fmtDateTime(new Date())} · Amorim Firmo Advocacia e Consultoria Jurídica`;
     const riscos = []; L.forEach(l => (l.a.riscos || []).forEach(r => riscos.push([l.c.codigo, l.numero, r.tipo || '', r.nivel || '', r.descricao || '', r.consequencia || '', r.providencia || '', r.setor || '', r.ref || ''])));
-    const ops = []; L.forEach(l => (l.a.oportunidades || []).forEach(o => ops.push([l.c.codigo, l.numero, o.descricao || '', o.fundamento || '', o.ref || ''])));
+    const ops = []; L.forEach(l => (l.a.oportunidades || []).forEach(o => ops.push([l.c.codigo, l.numero, o.descricao || '', [o.fundamento || '', AuditCons.opDiv(l.c, o) && '⚠ ' + AuditCons.opDiv(l.c, o)].filter(Boolean).join(' — '), o.ref || ''])));
     download(XLSX.write([
       { name: 'Comparativo', title: 'AUDITORIA CONSULTIVA — QUADRO COMPARATIVO', subtitle: sub,
         headers: ['Contrato', 'Nº contrato', 'Órgão', 'Unidade', 'Início', 'Término', 'Dias p/ vencer', 'Prorrogável', 'Documento pendente (vigência)', 'Valor mensal (R$)', 'Valor global (R$)', 'Faturamento mensal (R$)', 'Postos', 'Reajuste/repactuação/revisão/reequilíbrio — previsto', 'Já houve (quando)', 'Próximo reajuste', 'CCT', 'Impacto mensal da CCT (R$)', 'Repactuação pela CCT pedida?', 'Riscos altos', 'Riscos médios', 'Riscos baixos', 'Oportunidades', 'Documentos faltantes', 'Alerta de consistência', 'Analisado em'],
@@ -7876,7 +7884,7 @@ const AuditCons = {
     const L = cs.map(AuditCons.linha), feitos = L.filter(l => l.c.auditoria), soma = k => L.reduce((s, l) => s + (l[k] || 0), 0);
     const crit = L.filter(l => l.a.alerta || l.n.Alto || (isISO(l.V.fim) && daysUntil(l.V.fim) <= 90));
     const prov = []; L.forEach(l => (l.a.riscos || []).filter(r => /^alto/i.test(r.nivel || '')).forEach(r => prov.push([...AuditCons.ctCols(l.c), esc(r.descricao || '') + AuditCons.achadoNota(l.c, r.descricao), esc(r.providencia || ''), esc(r.setor || '')])));
-    const ops = []; L.forEach(l => (l.a.oportunidades || []).forEach(o => ops.push([...AuditCons.ctCols(l.c), esc(o.descricao || ''), esc(o.fundamento || '')])));
+    const ops = []; L.forEach(l => (l.a.oportunidades || []).forEach(o => ops.push([...AuditCons.ctCols(l.c), esc(o.descricao || '') + (t => t ? `<small class="diverge">⚠ ${esc(t)}</small>` : '')(AuditCons.opDiv(l.c, o)), esc(o.fundamento || '')])));
     const venc = L.filter(l => isISO(l.V.fim) && daysUntil(l.V.fim) < 0).length, v90 = L.filter(l => isISO(l.V.fim) && daysUntil(l.V.fim) >= 0 && daysUntil(l.V.fim) <= 90).length;
     const out = [];
     const gtx = grupo && grupo.startsWith('UF:') ? 'contratos em ' + grupo.slice(3) : grupo;
