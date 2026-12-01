@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.41.4';
+const APP_VERSAO = '1.42.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.42.0', data: '01/12/2026', itens: ['Relatório de auditoria: ao clicar em Gerar, a caixinha pergunta se inclui o parecer conclusivo redigido pela IA. A IA usa só o que o sistema apurou (conferências, divergências, documentos faltantes, CCT, repactuação, riscos) e o parecer entra como última seção, para revisão no editor.', 'Histórico de relatórios indica os que tiveram parecer da IA.'] },
   { numero: '1.41.4', data: '01/12/2026', itens: ['Vigência no relatório: início e término conferidos separadamente — ✓ verde quando a planilha bate com o documento, legenda vermelha quando diverge (no início, dizendo o termo inicial que o contrato prevê); sem o documento que prova o início, a nota cinza fica no próprio início.'] },
   { numero: '1.41.3', data: '01/12/2026', itens: ['CCT de outra categoria vinculada ao contrato (ex.: limpeza num contrato de cozinheiras) não é mais enviada à IA na análise.', 'Oportunidade de repactuação apontada pela IA com base numa CCT de outra categoria ganha legenda vermelha no relatório, na ficha e na planilha comparativa.'] },
   { numero: '1.41.2', data: '01/12/2026', itens: ['Quadro comparativo: fonte menor e colunas reajustadas para caber na página.', 'Contratos críticos: cada linha diz o problema (documentos inconsistentes, risco alto com a descrição, vigência vencida, vencimento em 90 dias) e o que fazer, com o responsável — no lugar de “risco alto”.', 'Postos: reconhece posto/mês também quando a IA traz o salário (24 em R$ 10.272,98/mês = 2 postos); quando não fecha número inteiro (2 posto-mês em 12 meses), mostra “2 posto-mês” e explica, em vez de 0,17 posto.', 'Mão de obra: não duplica o custo nem repete “valor total ÷ 12” quando há registros sem dados apurados.'] },
@@ -3100,6 +3101,8 @@ const Achados = {
    ===================================================================== */
 const Report = {
   SECOES: [['sumario', 'Sumário executivo e leitura do período'], ['carteira', 'Carteira de contratos'], ['controle', 'Vigência, renovação e repactuação por CCT (planilha de controle)'], ['indicadores', 'Indicadores econômico-financeiros (gráficos)'], ['obrigacoes', 'Conformidade das obrigações'], ['maodeobra', 'Mão de obra'], ['achados', 'Achados e plano de ação'], ['documentos', 'Cobertura documental e limitações'], ['consultiva', 'Auditoria consultiva (IA): relatório geral, quadro comparativo e fichas individuais']],
+  /** HTML da IA: só as marcações simples (sem scripts, estilos ou atributos) */
+  limpaHtml(h) { const ok = /^(h2|h3|h4|p|ul|ol|li|b|strong|i|em|br|u|small|table|thead|tbody|tr|th|td)$/i; return String(h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<\/?([a-z0-9]+)[^>]*>/gi, (t, n) => ok.test(n) ? t.replace(/^<(\/?)([a-z0-9]+)[^>]*>$/i, '<$1$2>') : ''); },
   /** histórico dos relatórios emitidos (fica no fim da janela do relatório) */
   hist: e => (DB.get('config', 'rel:' + e.id)?.itens || []).slice().reverse(),
   async registrar(e, reg) {
@@ -3128,11 +3131,27 @@ const Report = {
     const H = Report.hist(e);
     const linha = h => { const M = h.meta, cls = M ? { completa: 'ok', parcial: 'warn', sem: '' }[M.ia.k] : '';
       return `<li class="rh-i"><div class="rh-top">${icon('file')} <b>${esc(h.titulo || 'Relatório')}</b> <span class="muted small">— ${esc(fmtDateTime(h.em))} · ${esc(h.por || '')}${h.atualizado && h.atualizado !== h.em ? ` · salvo em ${esc(fmtDateTime(h.atualizado))}` : ''}</span></div>
-        ${M ? `<div class="rh-meta small"><span class="pill ${cls}">${esc(M.ia.rot)}</span> <span class="muted">${esc(M.ia.det)}${M.iaUlt ? ' · leitura mais recente em ' + esc(fmtDate(M.iaUlt)) : ''}</span><br>
+        ${M ? `<div class="rh-meta small"><span class="pill ${cls}">${esc(M.ia.rot)}</span> <span class="muted">${esc(M.ia.det)}${M.iaUlt ? ' · leitura mais recente em ' + esc(fmtDate(M.iaUlt)) : ''}</span>${M.parecerIA ? ' <span class="pill ok">com parecer conclusivo da IA</span>' : ''}<br>
           <b>Abrangência:</b> ${esc(M.abr)} · <b>Seções:</b> ${esc(M.secoes)} · <b>Período:</b> ${esc(M.periodo)}<br><b>Retrato na emissão:</b> ${esc(M.retrato)}</div>`
         : `<div class="rh-meta small muted">Emitido antes do histórico detalhado — sem dados de abrangência e leitura por IA.${h.periodo ? ' Período ' + esc(h.periodo) + '.' : ''}</div>`}
         <div class="rh-act">${h.url ? `<a class="link small" href="${esc(h.url)}" target="_blank" rel="noopener">${icon('external')} Drive</a>` : ''}${h.driveId || h.html ? `<button type="button" class="link small" data-reled="${esc(h.id || '')}">${icon('edit')} Abrir e continuar editando</button>` : '<span class="muted small">gerado, mas não salvo</span>'}${M ? `<button type="button" class="link small" data-regen="${esc(h.id)}">${icon('sync')} Gerar de novo com os mesmos parâmetros</button>` : ''}</div></li>`; };
     return `<hr class="rh-sep"><div class="fld full"><label>${icon('history')} Histórico de relatórios emitidos</label>${H.length ? `<ul class="plain rel-hist">${H.map(linha).join('')}</ul>` : '<p class="muted small">Nenhum relatório emitido ainda.</p>'}</div>`;
+  },
+  /** caixinha ao clicar em Gerar: com ou sem parecer conclusivo da IA (true / false / null = fechou) */
+  perguntaIA(host) {
+    return new Promise(res => {
+      const ov = document.createElement('div'); ov.className = 'pia-ov';
+      ov.innerHTML = `<div class="pia" role="dialog" aria-modal="true"><button class="pia-x" type="button" aria-label="Fechar">${icon('x')}</button><h3>Parecer conclusivo</h3>
+        <p>Incluir no fim do relatório um <b>parecer conclusivo redigido pela IA</b>?</p>
+        <ul><li>A IA usa só o que o sistema apurou nos contratos escolhidos: conferências (✓ e divergências), documentos faltantes, CCT e repactuação, riscos e providências.</li>
+        <li>Estrutura: escopo · auditoria documental · CCT e repactuação · execução · financeiro · obrigações trabalhistas, previdenciárias e tributárias · conclusão e prioridades.</li>
+        <li>Leva cerca de 1 minuto. O texto pode ser revisado no editor antes de salvar. O que estiver em “Parecer / considerações do consultor” entra como orientação para a IA e também vai para o relatório.</li></ul>
+        <div class="pia-b"><button class="btn ghost" type="button" data-n>Não, só o relatório</button><button class="btn primary" type="button" data-s>✨ Sim, com parecer da IA</button></div></div>`;
+      const fim = v => { ov.remove(); res(v); };
+      ov.querySelector('[data-s]').onclick = () => fim(true); ov.querySelector('[data-n]').onclick = () => fim(false); ov.querySelector('.pia-x').onclick = () => fim(null);
+      ov.addEventListener('click', ev => { if (ev.target === ov) fim(null); });
+      document.body.appendChild(ov); ov.querySelector('[data-s]').focus();
+    });
   },
   dialog(e, g0, P) {
     const comps = empRecs('indicadores', e.id).map(i => i.competencia).filter(c => /^\d{4}-\d{2}$/.test(c || '')).sort();
@@ -3170,7 +3189,19 @@ const Report = {
     $('#rOk', m).onclick = async () => {
       const f = $('#rf'); const o = { titulo: f.titulo.value, de: parseComp(f.de.value), ate: parseComp(f.ate.value), resp: f.resp.value, oab: f.oab.value, parecer: f.parecer.value, conf: f.conf.checked, grupo: f.grupo.value, secs: new Set($$('input[name=sec]:checked', f).map(i => i.value)) };
       const rot = o.grupo ? f.grupo.selectedOptions[0]?.textContent.replace(/\s*\(\d+\)\s*$/, '') : '';
-      const agora = new Date().toISOString(), reg = { id: uid('rl'), titulo: o.titulo, periodo: o.de ? fmtComp(o.de) + ' a ' + fmtComp(o.ate) : '', em: agora, por: Session.user.nome || Session.user.email, meta: Report.meta(e, o, rot) };
+      const quer = await Report.perguntaIA(m); if (quer === null) return; // fechou a caixinha: volta à janela
+      if (quer) {
+        const bt = $('#rOk', m), b0 = bt.innerHTML; bt.disabled = true; bt.innerHTML = `${icon('sync', 'spin')} Redigindo o parecer com a IA… (cerca de 1 minuto)`;
+        try {
+          const cs = empRecs('contratos', e.id).filter(c => Consult.noGrupo(c, o.grupo)).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
+          const esc0 = escritorio(), r = await apiT('redigir', { tipo: 'parecer', dados: { resumo: AuditCons.resumoParecer(e, cs, rot), escritorio: nomeMarca(), advogado: o.resp, oab: o.oab, instrucoes: o.parecer || '' } }, 340000);
+          o.parecerIA = String(r.html || '').trim();
+        } catch (err) {
+          bt.disabled = false; bt.innerHTML = b0;
+          if (!await UI.confirm(`A IA não conseguiu redigir o parecer agora (${esc(err.message)}). Gerar o relatório sem o parecer da IA?`, 'Gerar sem o parecer', false)) return;
+        }
+      }
+      const agora = new Date().toISOString(), reg = { id: uid('rl'), titulo: o.titulo, periodo: o.de ? fmtComp(o.de) + ' a ' + fmtComp(o.ate) : '', em: agora, por: Session.user.nome || Session.user.email, meta: { ...Report.meta(e, o, rot), parecerIA: !!o.parecerIA } };
       const html = Report.build(e, o);
       UI.closeModal();
       try { await Report.registrar(e, reg); } catch (err) { /* o histórico não impede o relatório */ }
@@ -3225,7 +3256,8 @@ const Report = {
       <p>Os campos marcados como <i class="r-gap">não identificado</i> correspondem a informações não localizadas nos documentos analisados e devem ser confirmadas junto ao tomador ou à área responsável. As conclusões deste relatório limitam-se aos documentos e dados disponibilizados até a data de emissão.</p></section>`);
     }
     if (o.secs.has('consultiva')) sec.push(AuditCons.relatorio(e, S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })), H, tbl, o.grupo));
-    if (o.parecer) sec.push(`<section>${H('Parecer do consultor')}<div class="r-parecer">${esc(o.parecer).replace(/\n/g, '<br>')}</div></section>`);
+    if (o.parecer) sec.push(`<section>${H(o.parecerIA ? 'Considerações do consultor' : 'Parecer do consultor')}<div class="r-parecer">${esc(o.parecer).replace(/\n/g, '<br>')}</div></section>`);
+    if (o.parecerIA) sec.push(`<section>${H('Parecer conclusivo')}<p class="r-muted"><i>Minuta redigida pela IA a partir dos dados apurados pelo sistema em ${esc(fmtDate(new Date().toISOString().slice(0, 10)))} — revisar antes de entregar ao cliente.</i></p><div class="r-pia">${Report.limpaHtml(o.parecerIA)}</div></section>`);
     return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(o.titulo)} — ${esc(e.razao)}</title><style>${Report.CSS}${(() => { const q = t => '"' + String(t).replace(/["\\]/g, '') + '"'; const leg = (o.secs.has('consultiva') || o.secs.has('achados')) ? q(AuditCons.RISCO_LEG) + ' "\\A" ' : ''; return `@page{@bottom-left{content:${leg}${q(nomeMarca() + ' · ' + BRAND.caption + (o.conf ? ' · Documento confidencial — uso restrito ao cliente' : ''))};white-space:pre-wrap;font:6.5pt Arial,sans-serif;color:#7a7e88;vertical-align:top;padding-top:3mm}@bottom-right{content:"Página " counter(page) " de " counter(pages);font:7pt Arial,sans-serif;color:#8a8e98;vertical-align:top;padding-top:3mm;width:22mm}}@media print{footer{display:none}}`; })()}</style></head><body>
     <div class="cover"><img src="${new URL(BRAND.logoDark, location.href)}" alt=""><div class="cap">${BRAND.caption}</div><div class="rule"></div><h1>${esc(o.titulo)}</h1><p class="emp">${esc(e.razao)}${e.cnpj ? '<br>CNPJ ' + esc(fmtDoc(e.cnpj)) : ''}${o.grupo ? `<br><b>${o.grupo.startsWith('UF:') ? 'Contratos em ' + esc(o.grupo.slice(3)) : 'Contratos com ' + esc(o.grupo)}</b>` : ''}</p><p class="meta">Período dos indicadores: ${esc(per)}<br>Emitido em ${new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</p></div>
     <main>${sec.join('')}
@@ -3392,7 +3424,7 @@ const Report = {
   .pill{display:inline-block;border-radius:2mm;padding:0 1.6mm;font-size:8pt;font-weight:700}.pill.ok{background:#e4f2e8;color:#1f6b3a}.pill.warn{background:#fdf0d8;color:#8a5a0b}.pill.bad{background:#fbe3e6;color:#b4233c}.r-leg{background:#f7f3ea;border-left:1mm solid #b08a3e;padding:2.5mm 3.5mm;margin:3mm 0;font-size:9pt;line-height:1.45;page-break-inside:avoid}.r-leg p{margin:0 0 1.5mm}.r-leg b.t{display:block;margin-bottom:1mm;color:#14203a;font-size:9.5pt}.r-leg .fonte{display:block}.fonte{display:block;font-size:7.5pt;color:#8a8f99;font-style:italic;line-height:1.25;margin-top:1px}.diverge{display:block;font-size:7.5pt;color:#b4233c;line-height:1.25;margin-top:1px}.conf-ok{color:#1f8a4c;font-weight:700;margin-left:1mm;font-size:8pt}.r-gap{color:#9a6b1e}.r-muted{color:#6b6f7b;font-style:italic}.r-risk.alto,.r-risk.critico{color:#b4233c;font-weight:700}.r-risk.medio{color:#a86a12;font-weight:600}
   figure{margin:3mm 0 6mm;page-break-inside:avoid}figcaption{font-weight:600;color:#14203a;margin-bottom:1mm}svg{width:100%;height:auto}.grid{stroke:#eee9df}.axis0{stroke:#b9b3a6}.tick{font:9px Arial,sans-serif;fill:#6b6f7b}.xhair,.hit{display:none}
   .legend{display:flex;gap:4mm;flex-wrap:wrap;font-size:8pt;color:#4a4f5c;margin-bottom:1mm}.legend i{display:inline-block;width:3mm;height:3mm;border-radius:1mm;margin-right:1.2mm;vertical-align:-.3mm}
-  .r-parecer{border-left:3px solid #b08a4e;padding:2mm 5mm;background:#faf7f0}
+  .r-parecer{border-left:3px solid #b08a4e;padding:2mm 5mm;background:#faf7f0}.r-pia h3{font-size:11pt;margin:4mm 0 1.5mm;color:#13203f}.r-pia p,.r-pia li{text-align:justify}.r-pia ol,.r-pia ul{margin:1mm 0 2mm 6mm}
   .sign{margin:18mm auto 0;width:80mm;text-align:center;display:flex;flex-direction:column;gap:.6mm;page-break-inside:avoid}.sign .line{border-top:1px solid #1d2433;margin-bottom:2mm}.sign span{color:#6b6f7b;font-size:8.5pt}
   footer{position:fixed;bottom:-16mm;left:0;right:0;text-align:center;font:7.5pt Arial,sans-serif;color:#8a8e98}footer .f-leg{font-size:6.6pt;line-height:1.3;color:#6b6f7b;border-top:1px solid #e7e0d2;padding-top:1mm;margin-bottom:.8mm;text-align:left}
   .r-leg{font:7pt Arial,sans-serif;color:#6b6f7b;margin:-2mm 0 4mm;line-height:1.35}.ins-l{font-size:8pt;color:#4a4f5c;margin:.6mm 0 1.6mm;padding-left:5mm;list-style:circle}.ins-l li{margin:.2mm 0}.r-t th,.r-t td{overflow-wrap:break-word;word-break:normal}.r-t.cmp{table-layout:fixed}.r-t.cmp th:nth-child(1){width:9%}.r-t.cmp th:nth-child(2){width:15%}.r-t.cmp th:nth-child(3){width:12%}.r-t.cmp th:nth-child(4){width:11%}.r-t.cmp th:nth-child(5){width:11%}.r-t.cmp th:nth-child(6){width:10%}.r-t.cmp th:nth-child(7){width:6%}.r-t.cmp th:nth-child(8){width:17%}.cmp th:nth-child(9){width:9%}.cmp td{font-size:7pt;line-height:1.3}.cmp td .nw{white-space:nowrap}.cmp td small{font-size:6.3pt}.r-t.cmp{table-layout:fixed;width:100%}.r-t.cmp th{font-size:6.5pt;line-height:1.2;vertical-align:bottom;hyphens:none;word-break:normal}.r-t.cmp td,.r-t.cmp th{padding:1.4mm 1.2mm}.nw{white-space:nowrap}
@@ -7314,6 +7346,40 @@ const AuditCons = {
     // CCT vinculada de outra categoria (ex.: limpeza num contrato de cozinheiras) não vai para a leitura da IA
     return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false)).map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
       .filter(a => a.fileId && !vistos.has(a.fileId) && vistos.add(a.fileId));
+  },
+  /** resumo em texto de tudo o que o sistema apurou, para a IA redigir o parecer conclusivo (sem PDFs) */
+  resumoParecer(e, cs, rot) {
+    const tx = h => String(h || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+    const cf = X => !X ? '' : X.diverge ? ' [DIVERGE: ' + tx(X.diverge.txt || '') + ']' : X.ok ? ' [confere com o documento]' : X.nota ? ' [' + X.nota + ']' : '';
+    const cut = (t, n = 500) => { t = typeof t === 'string' ? t : t ? JSON.stringify(t) : ''; return t.length > n ? t.slice(0, n) + '…' : t; };
+    const regs = (col, c, f = () => true) => empRecs(col, e.id).filter(r => r.contrato === c.codigo && f(r)).length;
+    const L = cs.map(c => {
+      const a = c.auditoria || {}, id = a.identificacao || {}, G = AuditCons.vigCampos(c), X = AuditCons.valor(c), P = AuditCons.postosDoc(c), Pn = AuditCons.docPend(c), D = Controle.cctDoc(c), px = Controle.proxima ? Controle.proxima(c) : null;
+      const docs = DocComum.doContrato(c).map(d => d.tipo ? `${d.tipo}${d.arquivo ? ' (' + d.arquivo + ')' : ''}` : d.arquivo).filter(Boolean);
+      const l = [`### ${c.codigo} — Contrato nº ${c.numero || '?'} — ${tomadorBase(c)}${c.unidade ? ' — ' + c.unidade : ''}`,
+        `Objeto: ${cut(id.objeto || c.objeto || 'não informado', 220)}${id.modalidade ? ' | Origem: ' + cut(id.modalidade, 160) : ''}`,
+        `Situação (planilha/cadastro): ${c.status || '—'} | Análise da IA nos PDFs: ${c.auditoria && !a.manual ? 'feita em ' + String(a.em || '').slice(0, 10) : 'NÃO FEITA'}`,
+        `Vigência atual (planilha): início ${c.inicio ? fmtDate(c.inicio) : 'não informado'}${cf(G.ini)} · término ${c.fim ? fmtDate(c.fim) : 'não informado'}${cf(G.fim)} · vigência total até ${c.vigTotalFim ? fmtDate(c.vigTotalFim) : 'não informada'}${cf(AuditCons.conf(c, 'vigTotal'))}${G.V?.marco?.rot ? ' · o contrato conta a vigência a partir da ' + G.V.marco.rot : ''}`,
+        `Valor mensal (planilha): ${X.v !== null ? fmtMoney(X.v) : 'não informado'}${cf(X)} · global/anual: ${num(c.valorAnual) !== null ? fmtMoney(c.valorAnual) : num(a.valores?.global) !== null ? fmtMoney(a.valores.global) + ' (contrato)' : 'não informado'} · faturamento mensal: ${(F => F ? fmtMoney(F.v) + ' (' + (F.nota || 'sistema') + ')' : 'não informado')(AuditCons.fat(c))}`,
+        `Postos: ${P ? P.txt + ' (' + P.nota + ')' : 'não identificados'}`,
+        `Sindicato/categoria (planilha): ${c.sindicato || 'não informado'}${cf(AuditCons.confCCT(c, 'sindicato'))} · mês-base: ${c.mesBase || '—'}${cf(AuditCons.confCCT(c, 'mesBase'))} · CCT aplicável juntada: ${D ? (D.cctInfo.numero || D.arquivo) + ' (data-base ' + (D.cctInfo.dataBase ? fmtDate(D.cctInfo.dataBase) : '?') + ')' : 'NÃO JUNTADA'}`,
+        `Repactuação por CCT (planilha): ${(c.repact || []).map(r => `${r.ano}: ${r.situacao || ''}${r.instrumento ? ' — ' + r.instrumento : ''}${r.situacao === 'Concedido' ? cf(AuditCons.confInstr(c, r.instrumento)) : ''}`).join(' | ') || 'sem registro'}${px && px.ano ? ` · próxima: CCT ${px.ano}${px.data ? ' a partir de ' + fmtDate(px.data) : ''}${px.ate ? ', pedir até ' + fmtDate(px.ate) : ''}${(px.andam || []).length ? ', em andamento: ' + px.andam.map(x => typeof x === 'object' ? [x.ano, x.situacao, x.data && fmtDate(x.data)].filter(Boolean).join(' ') : x).join(', ') : ''}` : ''}`,
+        `Documentos juntados: ${docs.length ? cut(docs.join('; '), 700) : 'NENHUM'}${Pn ? ' · pendente: ' + Pn.doc : ''}`,
+        `Registros de execução no sistema: folha/remessa ${regs('maoDeObra', c, r => num(r.qtdAlocada) !== null || num(r.custoApurado) !== null)} · lançamentos financeiros ${regs('financeiro', c)} · medições ${regs('medicoes', c)} · obrigações controladas ${regs('obrigacoes', c)}`];
+      if (a.alerta) l.push('ALERTA da IA: ' + cut(a.alerta, 300));
+      if (c.auditoria && !a.manual) {
+        if (a.custos) l.push('Custos/tributos segundo a IA: ' + cut(a.custos, 600));
+        ['faturamento', 'retencoesGlosas', 'garantia', 'penalidades'].forEach(k => a[k] && l.push(`${k}: ${cut(a[k], 260)}`));
+        if (a.viabilidade) l.push('Viabilidade (IA): ' + cut(a.viabilidade, 300));
+        (a.riscos || []).forEach(r => l.push(`Risco ${r.nivel || ''}: ${cut(r.descricao, 260)} → providência: ${cut(r.providencia, 200)}${AuditCons.achadoNota ? tx(AuditCons.achadoNota(c, r.descricao)) : ''}`));
+        (a.oportunidades || []).forEach(o => l.push(`Oportunidade: ${cut(o.descricao, 220)}${o.fundamento ? ' — ' + cut(o.fundamento, 160) : ''}${(t => t ? ' [DIVERGE: ' + t + ']' : '')(AuditCons.opDiv(c, o))}`));
+        if ((a.documentosFaltantes || []).length) l.push('Documentos que a IA pediu: ' + cut((a.documentosFaltantes || []).map(x => typeof x === 'string' ? x : x.documento || x.descricao || JSON.stringify(x)).join('; '), 400));
+      }
+      return l.join('\n');
+    });
+    const ccts = [...new Set(cs.map(c => Controle.cctDoc(c)).filter(Boolean))].map(d => { const I = d.cctInfo; return `CCT ${I.numero || d.arquivo}: ${[I.categoria, I.sindicatoLaboral && 'laboral ' + I.sindicatoLaboral, I.sindicatoPatronal && 'patronal ' + I.sindicatoPatronal, I.baseTerritorial && 'abrangência ' + [].concat(I.baseTerritorial).join(', '), I.dataBase && 'data-base ' + fmtDate(I.dataBase), I.vigencia && 'vigência ' + (typeof I.vigencia === 'string' ? I.vigencia : JSON.stringify(I.vigencia))].filter(Boolean).join(' · ')}`; });
+    const soma = cs.reduce((t, c) => t + (AuditCons.valor(c).v || 0), 0);
+    return `EMPRESA AUDITADA (contratada): ${e.razao}${e.cnpj ? ' — CNPJ ' + fmtDoc(e.cnpj) : ''}\nESCOPO: ${rot || 'todos os contratos da empresa'} — ${cs.length} contrato(s) · soma dos valores mensais informados: ${fmtMoney(soma)}\nDATA DA AUDITORIA: ${fmtDate(new Date().toISOString().slice(0, 10))}\nLEGENDA: [confere com o documento] = a planilha bate com o PDF; [DIVERGE: …] = a planilha/cadastro diverge do PDF; [fonte: …] = informação só da planilha, falta o documento.\n\nCONVENÇÕES COLETIVAS JUNTADAS E APLICÁVEIS:\n${ccts.join('\n') || 'nenhuma'}\n\nCONTRATOS:\n${L.join('\n\n')}`;
   },
   /** oportunidade de repactuação baseada numa CCT de outra categoria: legenda vermelha */
   opDiv(c, o) {
