@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.41.1';
+const APP_VERSAO = '1.41.2';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.41.2', data: '01/12/2026', itens: ['Quadro comparativo: fonte menor e colunas reajustadas para caber na página.', 'Contratos críticos: cada linha diz o problema (documentos inconsistentes, risco alto com a descrição, vigência vencida, vencimento em 90 dias) e o que fazer, com o responsável — no lugar de “risco alto”.', 'Postos: reconhece posto/mês também quando a IA traz o salário (24 em R$ 10.272,98/mês = 2 postos); quando não fecha número inteiro (2 posto-mês em 12 meses), mostra “2 posto-mês” e explica, em vez de 0,17 posto.', 'Mão de obra: não duplica o custo nem repete “valor total ÷ 12” quando há registros sem dados apurados.'] },
   { numero: '1.41.1', data: '01/12/2026', itens: ['Quadro comparativo e planilha comparativa (Excel): nova coluna “Faturamento mensal”, depois do Global — vem da coluna Faturamento Mensal da planilha de controle; sem ela, do último mês faturado lançado no Financeiro ou nas Medições.', 'Quadro comparativo: postos em número de postos (o anexo do contrato traz posto/mês: 72 = 6 postos).'] },
   { numero: '1.41.0', data: '01/12/2026', itens: ['Conferência planilha/sistema × documentos: o relatório mostra o dado da planilha ou do cadastro; ✓ verde quando o documento lido pela IA confere; legenda vermelha embaixo quando diverge, citando o documento e a cláusula e o que ele diz.', 'Conferidos: nº do contrato, órgão/unidade, vigência atual, limite da vigência total, valor mensal, postos, sindicato e mês-base (pela CCT juntada) e repactuação concedida (aditivo/apostilamento juntado).'] },
   { numero: '1.40.5', data: '30/11/2026', itens: ['Relatório de auditoria: a aba “Relatórios” saiu — a emissão é só pela janela do relatório. A planilha comparativa (Excel) foi para o rodapé da janela e usa os contratos escolhidos nela.', 'Histórico de relatórios no fim da janela: data, hora e quem gerou, abrangência, leitura por IA (completa, parcial ou sem), seções, período, retrato na emissão e “Gerar de novo com os mesmos parâmetros”.'] },
@@ -3205,9 +3206,9 @@ const Report = {
     if (o.secs.has('obrigacoes')) sec.push(`<section>${H('Conformidade das obrigações contratuais')}<p>${S.ob.length} obrigações mapeadas. ${S.obDist.filter(x => x.value).map(x => `${x.label}: ${x.value}`).join(' · ')}.</p>
       ${S.ob.length ? tbl(['Contrato', 'Órgão / unidade', 'Cláusula', 'Grupo', 'Obrigação', 'Status', 'Verificação'], S.ob.slice(0, 120).map(r => [...ct(r.contrato), v(r.clausula), v(r.grupo), v(String(r.obrigacao || '').slice(0, 160)), v(r.status || 'sem status'), v(r.verificado)]), 'small') : ''}</section>`);
     if (o.secs.has('maodeobra')) {
-      const byC = {}; S.mo.forEach(r => { const k = r.contrato; byC[k] = byC[k] || { p: 0, a: 0, temA: false, prev: 0, ap: 0, div: new Set() }; byC[k].p += num(r.qtdContratada) || 0; byC[k].a += num(r.qtdAlocada) || 0; if (num(r.qtdAlocada) !== null) byC[k].temA = true; byC[k].prev += num(r.custoPrevisto) || 0; byC[k].ap += num(r.custoApurado) || 0; if (r.divergencia) byC[k].div.add(r.divergencia); });
+      const byC = {}; S.mo.forEach(r => { const k = r.contrato; byC[k] = byC[k] || { p: 0, a: 0, temA: false, prev: 0, ap: 0, div: new Set() }; byC[k].p += num(r.qtdContratada) || 0; if (r._txt) byC[k].txt = r._txt; byC[k].a += num(r.qtdAlocada) || 0; if (num(r.qtdAlocada) !== null) byC[k].temA = true; byC[k].prev += num(r.custoPrevisto) || 0; byC[k].ap += num(r.custoApurado) || 0; if (r.divergencia) byC[k].div.add(r.divergencia); });
       sec.push(`<section>${H('Mão de obra')}<p>${fmtNum(S.postos)} postos contratados; ${fmtNum(S.alocados)} com alocação comprovada.${S.mo.some(r => r._doc) ? ' <small class="fonte">(onde não há postos cadastrados, os postos vêm do contrato juntado; quando o anexo traz posto/mês, a quantidade foi dividida pelos meses da vigência)</small>' : ''} Custo previsto mensal: ${esc(fmtMoney(S.custoPrev))}${S.custoAp ? `; custo apurado: ${esc(fmtMoney(S.custoAp))}` : ''}.</p>
-      ${Object.keys(byC).length ? tbl(['Contrato', 'Órgão / unidade', 'Postos', 'Alocados', 'Custo previsto', 'Custo apurado', 'Divergências'], Object.entries(byC).sort().map(([k, x]) => [...ct(k), fmtNum(x.p) + (porCod[k] ? AuditCons.fonteHtml(AuditCons.conf(porCod[k], 'postos')) : ''), x.temA ? fmtNum(x.a) : '—', esc(fmtMoney(x.prev)), x.ap ? esc(fmtMoney(x.ap)) : '—', esc([...x.div].join('; '))]), 'small') : ''}</section>`);
+      ${Object.keys(byC).length ? tbl(['Contrato', 'Órgão / unidade', 'Postos', 'Alocados', 'Custo previsto', 'Custo apurado', 'Divergências'], Object.entries(byC).sort().map(([k, x]) => [...ct(k), (x.txt || fmtNum(x.p)) + (porCod[k] ? AuditCons.fonteHtml(AuditCons.conf(porCod[k], 'postos')) : ''), x.temA ? fmtNum(x.a) : '—', esc(fmtMoney(x.prev)), x.ap ? esc(fmtMoney(x.ap)) : '—', esc([...x.div].join('; '))]), 'small') : ''}</section>`);
     }
     if (o.secs.has('achados')) {
       const ord = a => ({ 'critico': 0, 'alto': 1, 'medio': 2, 'baixo': 3 })[norm(a.risco)] ?? 4;
@@ -3392,7 +3393,7 @@ const Report = {
   .r-parecer{border-left:3px solid #b08a4e;padding:2mm 5mm;background:#faf7f0}
   .sign{margin:18mm auto 0;width:80mm;text-align:center;display:flex;flex-direction:column;gap:.6mm;page-break-inside:avoid}.sign .line{border-top:1px solid #1d2433;margin-bottom:2mm}.sign span{color:#6b6f7b;font-size:8.5pt}
   footer{position:fixed;bottom:-16mm;left:0;right:0;text-align:center;font:7.5pt Arial,sans-serif;color:#8a8e98}footer .f-leg{font-size:6.6pt;line-height:1.3;color:#6b6f7b;border-top:1px solid #e7e0d2;padding-top:1mm;margin-bottom:.8mm;text-align:left}
-  .r-leg{font:7pt Arial,sans-serif;color:#6b6f7b;margin:-2mm 0 4mm;line-height:1.35}.ins-l{font-size:8pt;color:#4a4f5c;margin:.6mm 0 1.6mm;padding-left:5mm;list-style:circle}.ins-l li{margin:.2mm 0}.r-t th,.r-t td{overflow-wrap:break-word;word-break:normal}.r-t.cmp{table-layout:fixed}.r-t.cmp th:nth-child(1){width:10%}.r-t.cmp th:nth-child(2){width:16%}.r-t.cmp th:nth-child(3){width:14%}.r-t.cmp th:nth-child(4){width:13%}.r-t.cmp th:nth-child(5){width:14%}.r-t.cmp th:nth-child(6){width:6%}.r-t.cmp th:nth-child(7){width:18%}.r-t.cmp th:nth-child(8){width:9%}.r-t.cmp th{font-size:7pt}.r-t.cmp td,.r-t.cmp th{padding:1.4mm 1.2mm}.nw{white-space:nowrap}
+  .r-leg{font:7pt Arial,sans-serif;color:#6b6f7b;margin:-2mm 0 4mm;line-height:1.35}.ins-l{font-size:8pt;color:#4a4f5c;margin:.6mm 0 1.6mm;padding-left:5mm;list-style:circle}.ins-l li{margin:.2mm 0}.r-t th,.r-t td{overflow-wrap:break-word;word-break:normal}.r-t.cmp{table-layout:fixed}.r-t.cmp th:nth-child(1){width:9%}.r-t.cmp th:nth-child(2){width:15%}.r-t.cmp th:nth-child(3){width:12%}.r-t.cmp th:nth-child(4){width:11%}.r-t.cmp th:nth-child(5){width:11%}.r-t.cmp th:nth-child(6){width:10%}.r-t.cmp th:nth-child(7){width:6%}.r-t.cmp th:nth-child(8){width:17%}.cmp th:nth-child(9){width:9%}.cmp td{font-size:7pt;line-height:1.3}.cmp td .nw{white-space:nowrap}.cmp td small{font-size:6.3pt}.r-t.cmp{table-layout:fixed;width:100%}.r-t.cmp th{font-size:6.5pt;line-height:1.2;vertical-align:bottom;hyphens:none;word-break:normal}.r-t.cmp td,.r-t.cmp th{padding:1.4mm 1.2mm}.nw{white-space:nowrap}
   @media screen{body{background:#e9e6df}.cover,main{background:#fff;max-width:210mm;margin:8mm auto;padding:16mm;box-shadow:0 2px 14px rgba(0,0,0,.08)}.cover{height:auto;min-height:250mm}footer{position:static;padding:4mm 0 10mm}}`
 };
 /* =====================================================================
@@ -7361,18 +7362,25 @@ const AuditCons = {
     const M = AuditCons.meses(c), g = num(a.valores?.global), mens = AuditCons.valor(c).v;
     const tot = P.reduce((s, p) => s + num(p.quantidade) * (num(p.salario) || 0), 0), soma = P.reduce((s, p) => s + num(p.quantidade), 0);
     // quantidade × preço unitário = valor total do período → a quantidade está em posto/mês
-    const pm = M.n > 1 && tot > 0 && ((g && Math.abs(tot - g) / g < .02) || (mens && Math.abs(tot - mens * M.n) / (mens * M.n) < .02));
+    // é posto/mês se: quantidade × preço unitário = valor total do período; ou o mensal dividido pela quantidade dá menos que um salário mínimo por posto
+    // e dividido por (quantidade ÷ meses) dá um custo de posto plausível (ex.: 24 em R$ 10.272,98/mês → 2 postos de R$ 5.136,49)
+    const pm = M.n > 1 && ((tot > 0 && ((g && Math.abs(tot - g) / g < .02) || (mens && Math.abs(tot - mens * M.n) / (mens * M.n) < .02)))
+      || (mens > 0 && mens / soma < 1500 && mens / (soma / M.n) >= 1500 && mens / (soma / M.n) <= 40000));
     const L = P.map(p => { const q = num(p.quantidade), r = pm ? q / M.n : q; return { funcao: p.funcao || 'posto', q: Math.round(r * 100) / 100, qDoc: q, unit: num(p.salario) }; });
-    return { L, postos: L.reduce((s, x) => s + x.q, 0), pm, nota: pm ? `do contrato: ${fmtNum(soma)} postos/mês ÷ ${M.txt}` : 'do contrato' };
+    const postos = L.reduce((s, x) => s + x.q, 0), inteiro = Math.abs(postos - Math.round(postos)) < .01;
+    // posto/mês que não fecha número inteiro (ex.: 2 postos/mês em 12 meses): não inventa fração de posto
+    return { L, postos: inteiro ? Math.round(postos) : null, txt: inteiro ? fmtNum(Math.round(postos)) : `${fmtNum(soma)} posto-mês`, pm,
+      nota: pm ? (inteiro ? `do contrato: ${fmtNum(soma)} postos/mês ÷ ${M.txt}` : `o contrato prevê ${fmtNum(soma)} postos/mês em ${M.txt} — não corresponde a postos fixos (pode ser posto eventual); conferir o Anexo I`) : 'do contrato' };
   },
   /** mão de obra do relatório: sem postos cadastrados, usa os postos lidos do contrato (convertidos de posto/mês) */
   moEfetivo(cs, mo) {
-    const out = mo.filter(r => r.competencia || !cs.some(c => c.codigo === r.contrato));
+    const real0 = r => num(r.qtdAlocada) !== null || num(r.custoApurado) !== null; // linha com dado apurado (folha/remessa)
+    const out = mo.filter(r => real0(r) || !cs.some(c => c.codigo === r.contrato));
     cs.forEach(c => {
-      const plan = mo.filter(r => r.contrato === c.codigo && !r.competencia), real = mo.filter(r => r.contrato === c.codigo && r.competencia && num(r.qtdAlocada) !== null);
+      const plan = mo.filter(r => r.contrato === c.codigo && !real0(r)), real = mo.filter(r => r.contrato === c.codigo && num(r.qtdAlocada) !== null);
       const semAloc = real.length ? '' : 'alocação não comprovada — juntar folha ou remessa';
       const P = plan.reduce((s, r) => s + (num(r.qtdContratada) || 0), 0) ? null : AuditCons.postosDoc(c);
-      if (P) { const v = AuditCons.valor(c).v; P.L.forEach((x, i) => out.push({ contrato: c.codigo, posto: x.funcao, qtdContratada: x.q, qtdAlocada: null, custoPrevisto: i ? null : v, divergencia: [i ? '' : 'postos ' + P.nota, i ? '' : semAloc].filter(Boolean).join('; '), _doc: true })); return; }
+      if (P) { const v = AuditCons.valor(c).v; P.L.forEach((x, i) => out.push({ contrato: c.codigo, posto: x.funcao, qtdContratada: P.postos === null ? null : x.q, _txt: i ? '' : P.txt, qtdAlocada: null, custoPrevisto: i ? null : v, divergencia: [i ? '' : 'postos ' + P.nota, i ? '' : semAloc].filter(Boolean).join('; '), _doc: true })); return; }
       const M = AuditCons.meses(c);
       plan.forEach((r, i) => out.push({ ...r, divergencia: [String(r.divergencia || '').replace(/valor total\s*÷\s*12\b/i, 'valor total ÷ ' + M.txt), i ? '' : semAloc].filter(Boolean).join('; ') }));
     });
@@ -7423,7 +7431,7 @@ const AuditCons = {
     }
     if (campo === 'postos') {
       const P = AuditCons.postosDoc(c), p = empRecs('maoDeObra', c.empresaId).filter(r => r.contrato === c.codigo && !r.competencia).reduce((s, r) => s + (num(r.qtdContratada) || 0), 0);
-      if (!P || !p) return null;
+      if (!P || !p || P.postos === null) return null;
       return Math.abs(p - P.postos) < .01 ? X({ ok: true, okTit: AuditCons.okT(c, 'Anexo I') }) : X({ diverge: { txt: AuditCons.dv(c, 'Anexo I', `${fmtNum(P.postos)} posto(s)`, P.pm ? P.nota : '') } });
     }
     return null;
@@ -7826,9 +7834,9 @@ const AuditCons = {
   },
   linha(c) {
     const a = c.auditoria || {}, V = AuditCons.vig(c), val = a.valores || {}, n = AuditCons.riscos(c);
-    const postos = AuditCons.postosDoc(c)?.postos || 0; // em postos (o anexo costuma trazer posto/mês)
+    const PD = AuditCons.postosDoc(c), postos = PD?.postos || 0, postosTxt = PD ? PD.txt : ''; // em postos (o anexo costuma trazer posto/mês)
     const sn = k => `${AuditCons.t(a[k]?.preve)} / ${AuditCons.t(a[k]?.houve)}`;
-    return { c, a, V, R: AuditCons.reaj(c), P: AuditCons.docPend(c), X: AuditCons.valor(c), mensal: AuditCons.valor(c).v, global: AuditCons.valor(c).fonte === 'documento' && num(val.global) ? num(val.global) : num(c.valorAnual) ?? num(val.global), postos: postos || null, n, sn,
+    return { c, a, V, R: AuditCons.reaj(c), P: AuditCons.docPend(c), X: AuditCons.valor(c), mensal: AuditCons.valor(c).v, global: AuditCons.valor(c).fonte === 'documento' && num(val.global) ? num(val.global) : num(c.valorAnual) ?? num(val.global), postos: postos || null, postosTxt, n, sn,
       orgao: comUF(a.identificacao?.orgao || tomadorBase(c), c), unidade: a.identificacao?.unidade || c.unidade || '', numero: a.identificacao?.numeroContrato || c.numero || '' };
   },
   planilha(e, cs) {
@@ -7855,6 +7863,15 @@ const AuditCons = {
   /** legenda dos níveis de risco (texto curto para tabelas e rodapé) */
   RISCO_LEG: 'Níveis de risco — Alto: pode causar prejuízo financeiro relevante, glosa, sanção, rescisão ou responsabilização trabalhista/previdenciária; providência imediata. · Médio: pode gerar perda, glosa parcial ou descumprimento se não tratado; providência a curto prazo. · Baixo: falha formal ou ponto de melhoria, sem impacto financeiro imediato; acompanhar.',
   legHtml: () => `<p class="r-leg">${esc(AuditCons.RISCO_LEG)}</p>`,
+  /** problemas de um contrato crítico, cada um com a providência */
+  critItens(l) {
+    const it = [], fim = l.V.fim, d = isISO(fim) ? daysUntil(fim) : null;
+    if (l.a.alerta) it.push({ p: '<b>Documentos inconsistentes</b>: ' + esc(String(l.a.alerta).slice(0, 220)), f: 'Conferir os PDFs juntados a este contrato, retirar os que forem de outro contrato e juntar os corretos; depois, refazer a análise.', s: 'Administrativo' });
+    (l.a.riscos || []).filter(r => /^alto/i.test(r.nivel || '')).forEach(r => it.push({ p: '<b>Risco alto</b>: ' + esc(r.descricao || 'não descrito') + AuditCons.achadoNota(l.c, r.descricao), f: esc(r.providencia || 'definir providência'), s: r.setor }));
+    if (d !== null && d < 0) it.push({ p: `<b>Vigência vencida</b> em ${esc(fmtDate(fim))} sem registro de prorrogação`, f: 'Confirmar se houve termo aditivo de prorrogação e juntá-lo; se não houve, verificar a continuidade da prestação e o pagamento dos serviços sem cobertura contratual.', s: 'Jurídico' });
+    else if (d !== null && d <= 90) it.push({ p: `<b>Vence em ${d} dia(s)</b> (${esc(fmtDate(fim))})`, f: 'Pedir a prorrogação ao órgão, com as repactuações pendentes, antes do vencimento (o pedido feito depois da prorrogação fica precluso).', s: 'Jurídico' });
+    return it.length ? it : [{ p: '—', f: '—', s: '' }];
+  },
   relatorio(e, cs, H, tbl, grupo) {
     const L = cs.map(AuditCons.linha), feitos = L.filter(l => l.c.auditoria), soma = k => L.reduce((s, l) => s + (l[k] || 0), 0);
     const crit = L.filter(l => l.a.alerta || l.n.Alto || (isISO(l.V.fim) && daysUntil(l.V.fim) <= 90));
@@ -7866,8 +7883,7 @@ const AuditCons = {
     out.push(`<section>${H('Auditoria consultiva — relatório geral' + (gtx ? ' (' + gtx + ')' : ''))}
       <p>${cs.length} contrato(s) no escopo${gtx ? ` — ${esc(gtx)}` : ''}; ${feitos.length} com ficha de auditoria consultiva.${feitos.length < cs.length ? ` <i class="r-gap">${cs.length - feitos.length} ainda sem análise.</i>` : ''}</p>
       <div class="r-kpis"><div><b>${soma('mensal') ? fmtMoneyShort(soma('mensal')) : '—'}</b><span>valor mensal somado</span></div><div><b>${soma('global') ? fmtMoneyShort(soma('global')) : '—'}</b><span>valor global somado</span></div><div><b>${soma('postos') ? fmtNum(soma('postos')) : '—'}</b><span>postos de trabalho</span></div><div><b>${venc} / ${v90}</b><span>vencidos / vencem em 90 dias</span></div></div>
-      <h3>Contratos críticos</h3><p class="small">Contratos que pedem atenção imediata por pelo menos um destes motivos: <b>documentos inconsistentes</b> (PDFs de outro número ou de contratos diferentes), <b>risco alto</b> apontado pela auditoria, <b>vigência vencida</b> sem registro de prorrogação, ou <b>vencimento em até 90 dias</b>.</p>${crit.length ? tbl(['Contrato', 'Órgão / unidade', 'Término', 'Riscos altos', 'Motivo'], crit.map(l => [...AuditCons.ctCols(l.c), l.V.fim ? esc(fmtDate(l.V.fim)) : '—', String(l.n.Alto), esc([l.a.alerta && 'documentos inconsistentes', l.n.Alto && 'risco alto', isISO(l.V.fim) && daysUntil(l.V.fim) < 0 && 'vigência vencida', isISO(l.V.fim) && daysUntil(l.V.fim) >= 0 && daysUntil(l.V.fim) <= 90 && 'vence em até 90 dias'].filter(Boolean).join(', '))]), 'small') + AuditCons.legHtml() : '<p>Nenhum contrato crítico identificado.</p>'}
-      <h3>Providências prioritárias (riscos altos)</h3>${prov.length ? tbl(['Contrato', 'Órgão / unidade', 'Risco', 'Providência', 'Setor'], prov, 'small') + AuditCons.legHtml() : '<p>Nenhum risco alto apontado.</p>'}
+      <h3>Contratos críticos — o que está errado e o que fazer</h3><p class="small">Um contrato entra aqui por <b>documentos inconsistentes</b>, <b>risco alto</b> apontado pela auditoria, <b>vigência vencida</b> ou <b>vencimento em até 90 dias</b>. Cada linha diz o problema encontrado e a providência.</p>${crit.length ? tbl(['Contrato', 'Órgão / unidade', 'Problema', 'O que fazer', 'Responsável'], crit.flatMap(l => AuditCons.critItens(l).map((x, i) => [...(i ? ['', ''] : AuditCons.ctCols(l.c)), x.p, x.f, esc(x.s || '')])), 'small') + AuditCons.legHtml() : '<p>Nenhum contrato crítico identificado.</p>'}
       <h3>Oportunidades de atualização financeira</h3>${ops.length ? tbl(['Contrato', 'Órgão / unidade', 'Oportunidade', 'Fundamento'], ops, 'small') : '<p>Nenhuma identificada com os documentos disponíveis.</p>'}
       <p class="r-muted">Fatos contratuais e conclusões da auditoria estão separados em cada ficha. Informações ausentes dos documentos aparecem como “não identificado”; não se presume lucro, prejuízo ou crédito sem dados suficientes.</p></section>`);
     // impacto da CCT nos custos
@@ -7883,7 +7899,7 @@ const AuditCons = {
       <p>Documentos que não estão no sistema e são necessários para concluir a auditoria — em especial, para fixar o início e o término da vigência. Recomenda-se solicitá-los à empresa.</p>
       ${Object.keys(porDoc).length ? `<h3>Para fixar a vigência</h3><ul>${Object.entries(porDoc).map(([d, cs]) => `<li><b>${esc(d)}</b> — ${cs.length} contrato(s): ${esc(cs.join(', '))}</li>`).join('')}</ul>` : ''}
       ${tbl(['Contrato', 'Órgão / unidade', 'Vigência — documento pendente', 'Outros documentos apontados pela auditoria'], pend.map(x => [...AuditCons.ctCols(x.l.c), x.P ? `<b>${esc(x.P.doc)}</b><br><small>${esc(x.P.motivo)}</small>` : '—', x.outros.length ? x.outros.map(esc).join('<br>') : '—']), 'small')}</section>`);
-    out.push(`<section>${H('Quadro comparativo dos contratos')}${tbl(['Contrato', 'Órgão / unidade', 'Vigência', 'Mensal', 'Global', 'Faturamento mensal', 'Postos', 'Reajuste / repactuação / revisão / reequilíbrio', 'Riscos A/M/B'], L.map(l => [...AuditCons.ctCols(l.c), `${l.V.ini ? esc(fmtDate(l.V.ini)) : '—'}<br>${l.V.fim ? esc(fmtDate(l.V.fim)) : '—'}${AuditCons.fonteHtml(l.V)}${l.P && !l.V.nota ? `<br><small class="r-gap">pendente: ${esc(l.P.doc)}</small>` : ''}`, l.mensal !== null ? `<span class="nw">${esc(fmtMoney(l.mensal))}</span>${AuditCons.fonteHtml(l.X)}` : '—', l.global !== null ? `<span class="nw">${esc(fmtMoney(l.global))}</span>` : '—', (F => F ? `<span class="nw">${esc(fmtMoney(F.v))}</span>${F.nota ? `<small class="fonte">(${esc(F.nota)})</small>` : ''}` : '—')(AuditCons.fat(l.c)), l.postos ? fmtNum(l.postos) : '—', `<small>Previsto: <b>${esc(l.R.preve)}</b><br>Já houve: <b>${esc(l.R.houve)}</b>${l.R.quando ? ' (' + esc(String(l.R.quando).slice(0, 60)) + ')' : ''}${l.R.nota ? `<span class="fonte">(${esc(l.R.nota)})</span>` : ''}${l.R.prox ? `<br>Próximo: <b>${esc(fmtDate(l.R.prox))}</b>` : ''}</small>`, l.c.auditoria ? `${l.n.Alto}/${l.n.Médio}/${l.n.Baixo}${l.a.alerta ? '<br><b class="r-gap">⚠ docs inconsistentes</b>' : ''}` : '<i class="r-gap">sem análise</i>']), 'small cmp')}<p class="r-muted">Reajuste, repactuação, revisão e reequilíbrio são tratados como um só tema: se o contrato prevê, se já houve e quando é o próximo. Riscos A/M/B: quantidade de riscos alto / médio / baixo apontados na ficha.</p>${AuditCons.legHtml()}</section>`);
+    out.push(`<section>${H('Quadro comparativo dos contratos')}${tbl(['Contrato', 'Órgão / unidade', 'Vigência', 'Mensal', 'Global', 'Faturamento mensal', 'Postos', 'Reajuste / repactuação / revisão / reequilíbrio', 'Riscos A/M/B'], L.map(l => [...AuditCons.ctCols(l.c), `${l.V.ini ? esc(fmtDate(l.V.ini)) : '—'}<br>${l.V.fim ? esc(fmtDate(l.V.fim)) : '—'}${AuditCons.fonteHtml(l.V)}${l.P && !l.V.nota ? `<br><small class="r-gap">pendente: ${esc(l.P.doc)}</small>` : ''}`, l.mensal !== null ? `<span class="nw">${esc(fmtMoney(l.mensal))}</span>${AuditCons.fonteHtml(l.X)}` : '—', l.global !== null ? `<span class="nw">${esc(fmtMoney(l.global))}</span>` : '—', (F => F ? `<span class="nw">${esc(fmtMoney(F.v))}</span>${F.nota ? `<small class="fonte">(${esc(F.nota)})</small>` : ''}` : '—')(AuditCons.fat(l.c)), l.postosTxt || '—', `<small>Previsto: <b>${esc(l.R.preve)}</b><br>Já houve: <b>${esc(l.R.houve)}</b>${l.R.quando ? ' (' + esc(String(l.R.quando).slice(0, 60)) + ')' : ''}${l.R.nota ? `<span class="fonte">(${esc(l.R.nota)})</span>` : ''}${l.R.prox ? `<br>Próximo: <b>${esc(fmtDate(l.R.prox))}</b>` : ''}</small>`, l.c.auditoria ? `${l.n.Alto}/${l.n.Médio}/${l.n.Baixo}${l.a.alerta ? '<br><b class="r-gap">⚠ docs inconsistentes</b>' : ''}` : '<i class="r-gap">sem análise</i>']), 'small cmp')}<p class="r-muted">Reajuste, repactuação, revisão e reequilíbrio são tratados como um só tema: se o contrato prevê, se já houve e quando é o próximo. Riscos A/M/B: quantidade de riscos alto / médio / baixo apontados na ficha.</p>${AuditCons.legHtml()}</section>`);
     out.push(`<section>${H('Fichas individuais dos contratos')}${feitos.length ? AuditCons.legHtml() +  feitos.map(l => `<div class="r-ficha"><h3>${esc(l.c.codigo)} — ${esc(l.orgao)}${l.unidade ? ' · ' + esc(l.unidade) : ''}</h3>${AuditCons.fichaHtml(l.c, true)}</div>`).join('') : '<p>Nenhum contrato analisado ainda. Use “Auditoria consultiva (IA)” no painel da empresa.</p>'}</section>`);
     return out.join('');
   }
