@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.42.3';
+const APP_VERSAO = '1.43.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.43.0', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos com retomada: cada arquivo processado fica guardado no navegador; se a janela fechar, o app avisa e, ao selecionar de novo a mesma pasta ou .zip, pula o que já foi guardado e continua de onde parou — com opção de ler de novo com a IA os que ficaram sem leitura.', '“Revisar o que já foi processado”: cadastra a empresa e os contratos com o que já foi lido, mesmo sem os arquivos; botão “Parar e revisar” durante o processamento.'] },
   { numero: '1.42.3', data: '02/12/2026', itens: ['UF do tomador: letras acentuadas passam a contar como letra — “PARAÍBA” não é mais lido como BA (Bahia) na importação da planilha e no vínculo de CCT.'] },
   { numero: '1.42.2', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos: painel de progresso no topo da janela — arquivo atual, quantos faltam, percentual, tempo restante estimado e barra por situação; contadores clicáveis filtram a lista (guardados e lidos, só guardados com IA pendente, com erro, aguardando); a lista acompanha o arquivo atual e a aba do navegador mostra o percentual.'] },
   { numero: '1.42.1', data: '02/12/2026', itens: ['Juntada de documentos e cadastro de empresa pelos documentos: o progresso (arquivo atual, quantos faltam, tempo estimado) aparece no selo do canto da tela para os demais membros do escritório, como já acontecia na análise da IA; ao terminar, todos recebem o aviso.'] },
@@ -1361,7 +1362,7 @@ const App = {
     if (!Session.isStaff) { Portal.shell(); return; }
     App.shell(); App._nav = 0; window.onhashchange = () => { App._nav++; App.render(); }; App.render();
     App.checkPendentes();
-    Tarefa.iniciar();
+    Tarefa.iniciar(); setTimeout(() => Docs.ret.avisar().catch(() => {}), 5000);
     setTimeout(() => AuditCons.aplicarCorrecoes().catch(() => {}), 4000);
     Escritorio.check().then(() => {
       const pend = ls.get('escPend'); if (pend && Session.isDev) { ls.del('escPend'); if (pend.error) UI.toast('Conexão cancelada.', 'warn'); else return Escritorio.receber(pend.code, pend.state); }
@@ -3666,7 +3667,7 @@ const Docs = {
       title: e ? 'Juntar documentos' : 'Nova empresa a partir dos documentos', sub: e ? esc(e.fantasia || e.razao) : 'Arraste os contratos e a planilha: o app identifica a empresa contratada, busca o CNPJ na Receita e cadastra tudo', wide: true,
       body: `<div class="drop" id="drop">${icon('upload')}<b>Arraste aqui a pasta ou os arquivos</b><span>Contratos, termos aditivos, termos de referência (PDF), a planilha de auditoria (.xlsx) ou um .zip com tudo</span>
         <div class="btn-row center"><label class="btn ghost sm">Escolher arquivos<input type="file" multiple hidden id="dFiles" accept=".pdf,.xlsx,.zip,.png,.jpg,.jpeg"></label><label class="btn ghost sm">Escolher pasta<input type="file" hidden id="dDir" webkitdirectory multiple></label></div></div>
-        <p class="muted small" id="dRar">Arquivos .rar não podem ser lidos pelo navegador: descompacte antes (no Windows: botão direito › Extrair tudo) e arraste a pasta.</p>
+        <div id="dRet"></div><p class="muted small" id="dRar">Arquivos .rar não podem ser lidos pelo navegador: descompacte antes (no Windows: botão direito › Extrair tudo) e arraste a pasta.</p>
         <div id="dList"></div>
         ${e ? `<div class="dg-box"><b>Esses documentos são:</b>
           <label class="dg-op"><input type="radio" name="dTipo" value="esp" checked> <span><b>De contratos específicos</b> <small class="muted">contrato, aditivo, apostilamento, OS… — o app identifica o contrato de cada arquivo</small></span></label>
@@ -3679,6 +3680,7 @@ const Docs = {
         </div>`,
       foot: `<span class="muted small" id="dCount"></span><span class="sp"></span><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="dGo" disabled>${icon('sparkle')} Processar</button>`
     });
+    Docs.ret.box(e).catch(() => {});
     const add = async files => {
       for (const f of files) {
         const ext = (f.name.split('.').pop() || '').toLowerCase();
@@ -3734,7 +3736,9 @@ const Docs = {
     P.innerHTML = `<div class="dp-t"><b>${fim ? `Concluído: ${N(n)} arquivo(s)` : `Processando ${N(Math.min(feitos + 1, n))} de ${N(n)} arquivo(s) — ${pct}%`}</b><span class="muted small">iniciado às ${new Date(Docs._ini).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${resta ? ' · ' + resta : ''}</span></div>
       <div class="dp-bar"><i style="width:${w('lido')};background:var(--good,#1f8a4c)"></i><i style="width:${w('meio')};background:#c9a227"></i><i style="width:${w('erro')};background:#b4233c"></i></div>
       <div class="dp-cnt">${chip('todos', 'Todos', '', n)}${chip('lido', 'Guardados e lidos', '#1f8a4c', c.lido)}${chip('meio', 'Só guardados (IA pendente)', '#c9a227', c.meio)}${chip('erro', 'Com erro', '#b4233c', c.erro)}${chip('espera', 'Aguardando', '#9aa3ad', c.espera + c.agora)}</div>
-      ${atual ? `<div class="dp-now">Agora: <b>${esc(atual.file.name)}</b> — ${esc(atual.st || '')}</div>` : ''}`;
+      ${atual ? `<div class="dp-now">Agora: <b>${esc(atual.file.name)}</b> — ${esc(atual.st || '')}</div>` : ''}
+      ${!fim ? `<div class="dp-act"><small class="muted">Tudo o que já foi processado fica guardado neste navegador: se a janela fechar, dá para continuar de onde parou.</small>${Docs._parar ? '<b class="small">Parando após o arquivo atual…</b>' : '<button type="button" class="btn ghost sm" id="dPar">Parar e revisar o que já foi processado</button>'}</div>` : ''}`;
+    $('#dPar', P) && ($('#dPar', P).onclick = () => { Docs._parar = true; Docs.prog(); });
     $$('[data-dpf]', P).forEach(b => b.onclick = () => { Docs.filtro = b.dataset.dpf === 'espera' ? 'espera' : b.dataset.dpf; Docs.drawList(); });
     document.title = fim ? Docs._tit : `(${pct}%) Lendo documentos — ${Docs._tit}`;
   },
@@ -3787,8 +3791,49 @@ const Docs = {
   },
 
   /* ---------- processamento ---------- */
+  /* ---------- RETOMADA: cada arquivo processado fica guardado neste navegador; se a janela fechar no meio, continua de onde parou ---------- */
+  ret: {
+    chave: e => e ? e.id : '_nova',
+    arq: x => (x.path || x.file.name) + '|' + x.file.size,
+    async meta(k) { return await kv.get('jxm:' + k); },
+    async ler(k, a) { return await kv.get('jx:' + k + ':' + a); },
+    async gravar(k, a, r, base) {
+      const { leitura, ...guarda } = r; await kv.set('jx:' + k + ':' + a, guarda);
+      const M = (await kv.get('jxm:' + k)) || { ...base, feitos: [] }; if (!M.feitos.includes(a)) M.feitos.push(a); M.at = Date.now(); await kv.set('jxm:' + k, M);
+    },
+    async limpar(k) { const M = await kv.get('jxm:' + k); if (M) for (const a of M.feitos || []) await kv.del('jx:' + k + ':' + a); await kv.del('jxm:' + k); },
+    /** resultados guardados (para revisar sem os arquivos) */
+    async todos(k) { const M = await kv.get('jxm:' + k), out = []; for (const a of (M && M.feitos) || []) { const r = await kv.get('jx:' + k + ':' + a); if (r) out.push(r); } return out; },
+    /** quadro da janela de juntada quando há um processamento interrompido */
+    async box(e) {
+      const N = v => Number(v || 0).toLocaleString('pt-BR');
+      const k = Docs.ret.chave(e), M = await Docs.ret.meta(k), el = $('#dRet'); if (!el) return;
+      if (!M || !(M.feitos || []).length) { el.innerHTML = ''; return; }
+      const rs = await Docs.ret.todos(k), sem = rs.filter(r => r.iaErro && r.fileId).length, err = rs.filter(r => r.erro).length;
+      el.innerHTML = `<div class="dret">${icon('history')}<div><b>Processamento interrompido: ${N(M.feitos.length)} de ${N(M.n || 0)} arquivo(s) já guardados${M.empresa ? ' — ' + esc(M.empresa) : ''}</b>
+        <small>Iniciado em ${esc(fmtDateTime(new Date(M.ini).toISOString()))}${sem ? ` · ${N(sem)} sem leitura da IA` : ''}${err ? ` · ${N(err)} com erro` : ''}. Selecione de novo a <b>mesma pasta ou .zip</b>: os arquivos já guardados são pulados e só o restante é processado.</small>
+        ${sem ? `<label class="switch sm"><input type="checkbox" id="dReler" checked><span></span>Tentar ler de novo com a IA os ${N(sem)} que ficaram sem leitura</label>` : ''}
+        <div class="btn-row"><button type="button" class="btn ghost sm" id="dRetRev">${icon('check')} Revisar o que já foi processado (sem os arquivos)</button><button type="button" class="btn ghost sm" id="dRetDel">${icon('trash')} Descartar e começar do zero</button></div></div></div>`;
+      $('#dRetRev').onclick = async () => { const res = await Docs.ret.todos(k); Docs._ret = k; UI.closeModal(); if (!e) Docs.novaEmpresa(res, []); else Docs.finalizar(e, res, []); };
+      $('#dRetDel').onclick = async () => { if (!await UI.confirm('Descartar o que foi processado? Os arquivos continuam no Drive, mas a leitura da IA e a fila serão perdidas.', 'Descartar')) return Docs.open(e); await Docs.ret.limpar(k); Docs.open(e); };
+    },
+    /** aviso ao abrir o app */
+    async avisar() {
+      const N = v => Number(v || 0).toLocaleString('pt-BR');
+      if (!Session.isStaff) return;
+      for (const k of ['_nova', ...DB.all('empresas').map(x => x.id)]) {
+        const M = await kv.get('jxm:' + k); if (!M || !(M.feitos || []).length) continue;
+        const e = k === '_nova' ? null : DB.get('empresas', k);
+        UI.toast(`Há um processamento de documentos interrompido (${N(M.feitos.length)} de ${N(M.n || 0)} arquivos${M.empresa ? ', ' + M.empresa : ''}). Abra “${e ? 'Juntar documentos' : 'Cadastrar pelos documentos'}” para continuar de onde parou.`, 'warn', 12000);
+        return;
+      }
+    }
+  },
   async processar(e, opt) {
     const go = $('#dGo'); go.disabled = true; go.innerHTML = icon('sync', 'spin') + ' Processando…';
+    const rk = Docs.ret.chave(e), rM = await Docs.ret.meta(rk), reler = !!$('#dReler')?.checked; Docs._ret = rk; Docs._parar = false;
+    if (!rM) await kv.set('jxm:' + rk, { ini: Date.now(), n: Docs.fila.length, empresa: e ? (e.fantasia || e.razao) : '', feitos: [] }); else { rM.n = Math.max(rM.n || 0, Docs.fila.length); await kv.set('jxm:' + rk, rM); }
+    $('#dRet') && ($('#dRet').innerHTML = '');
     Docs._ini = Date.now(); Docs._tit = Docs._tit || document.title.replace(/^\(\d+%\) Lendo documentos — /, ''); Docs.filtro = 'todos'; Docs.fila.forEach(x => { delete x.k; }); ['#drop', '#dRar'].forEach(q => { const el = $(q); if (el) el.hidden = true; });
     $$('[data-rmf]').forEach(b => b.remove());
     const planilhas = [], res = [];
@@ -3800,6 +3845,17 @@ const Docs = {
       ti++; Tarefa.api('atualizar', tch, { ...tb, i: ti, ok: tok, cod: x.file.name, onde: x.file.name.toLowerCase().endsWith('.xlsx') ? 'planilha' : 'guardando no Drive e lendo com IA' }).catch(() => {});
       const set = (st, cls) => { x.st = st; x.cls = cls; Docs.drawList(); if (cls === 'ok') tok++; };
       if (x.file.name.toLowerCase().endsWith('.xlsx')) { planilhas.push(x.file); set('planilha — será importada', 'ok'); continue; }
+      if (Docs._parar) { x.st = 'não processado (parado)'; continue; }
+      const ak = Docs.ret.arq(x), velho = rM && (rM.feitos || []).includes(ak) ? await Docs.ret.ler(rk, ak) : null;
+      if (velho && !velho.erro && velho.fileId) { // já guardado antes da interrupção
+        if (velho.iaErro && reler) {
+          set('guardado antes — lendo de novo com IA…', 'busy');
+          try { velho.ia = await apiT('reler', { fileId: velho.fileId, nome: velho.nome, leitura: null }, 340000); delete velho.iaErro; } catch (err) { velho.iaErro = err.message; }
+          await Docs.ret.gravar(rk, ak, velho);
+        }
+        x.k = velho.iaErro ? 'meio' : 'lido'; set(velho.iaErro ? 'guardado antes (IA: ' + velho.iaErro.slice(0, 50) + ')' : 'guardado e lido antes (retomado)', velho.iaErro ? 'err' : 'ok');
+        res.push(velho); continue;
+      }
       const r = { nome: x.file.name, path: x.path, size: x.file.size };
       try {
         if (opt.drive) {
@@ -3813,7 +3869,7 @@ const Docs = {
         x.k = r.iaErro ? (r.link ? 'meio' : 'erro') : 'lido';
         set(r.iaErro ? (r.link ? 'guardado no Drive' : 'pronto') + ' (IA: ' + r.iaErro.slice(0, 60) + ')' : r.ia ? (r.link ? 'guardado e lido' : 'lido') : r.link ? 'guardado no Drive' : 'pronto', r.iaErro ? 'err' : 'ok');
       } catch (err) { r.erro = err.message; x.k = 'erro'; set('erro: ' + err.message, 'err'); }
-      res.push(r);
+      res.push(r); try { await Docs.ret.gravar(rk, Docs.ret.arq(x), r); } catch (_) {}
     }
     Tarefa.api('soltar', tch, { ...tb, i: tb.n, ok: tok }).catch(() => {});
     Docs.prog(); Docs._ini = 0; document.title = Docs._tit || document.title;
@@ -3967,6 +4023,7 @@ const Docs = {
       const rmBy = {}; remover.forEach(([coll, id]) => (rmBy[coll] = rmBy[coll] || []).push(id));
       for (const [coll, ids] of Object.entries(rmBy)) await DB.remove(coll, ids);
       for (const [coll, list] of Object.entries(saves)) if (list.length) await DB.save(coll, list);
+      if (Docs._ret) { Docs.ret.limpar(Docs._ret); Docs._ret = null; } // juntada concluída: apaga o ponto de retomada
       UI.closeModal();
       UI.toast(`Aplicado: ${saves.contratos.length} contrato(s), ${saves.documentos.length} documento(s), ${saves.maoDeObra.length} posto(s), ${saves.obrigacoes.length} obrigação(ões), ${saves.achados.length} achado(s).`, 'ok', 7000);
       App.render();
