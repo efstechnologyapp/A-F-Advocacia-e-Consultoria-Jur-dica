@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.44.0';
+const APP_VERSAO = '1.44.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.44.1', data: '02/12/2026', itens: ['Alertas da consultoria: cada contrato vencendo ou com vigência expirada mostra o órgão/unidade, o nº do contrato e a empresa.', '“ver” no selo de um cadastro ou juntada de documentos feito em outro aparelho abre, no meio da tela, um resumo do progresso: contagem, barra, arquivo atual, lidos · IA pendente · com erro, tempo restante e último sinal — atualizado sozinho.'] },
   { numero: '1.44.0', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos: a janela de progresso pode ser minimizada — vira um selo no canto com a contagem e o tempo restante, e o app fica livre para outras tarefas; “abrir” traz a janela de volta.', 'Ao terminar com a janela minimizada, nada abre sozinho: o selo fica verde com o botão “Revisar”. Fechar ou recarregar a aba durante o processamento pede confirmação.'] },
   { numero: '1.43.1', data: '02/12/2026', itens: ['Selo de tarefa em andamento: nomes longos de arquivo são abreviados com “…” e o botão “ver” fica sempre visível.'] },
   { numero: '1.43.0', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos com retomada: cada arquivo processado fica guardado no navegador; se a janela fechar, o app avisa e, ao selecionar de novo a mesma pasta ou .zip, pula o que já foi guardado e continua de onde parou — com opção de ler de novo com a IA os que ficaram sem leitura.', '“Revisar o que já foi processado”: cadastra a empresa e os contratos com o que já foi lido, mesmo sem os arquivos; botão “Parar e revisar” durante o processamento.'] },
@@ -1763,13 +1764,14 @@ const Views = {
     const items = [];
     DB.where('contratos', c => (!empresaId || c.empresaId === empresaId) && isISO(c.fim)).forEach(c => {
       const d = daysUntil(c.fim), e = DB.get('empresas', c.empresaId);
-      if (d >= 0 && d <= 90) items.push({ k: d <= 30 ? 'bad' : 'warn', d, t: `${c.codigo} vence em ${d} dia(s)`, s: `${c.unidade || c.tomador || ''} · ${e ? (e.fantasia || e.razao) : ''}`, h: `#/empresa/${c.empresaId}/contratos?k=${c.id}` });
-      else if (d < 0 && d > -120 && !/encerrad/i.test((c.status || '') + (c.grupo || ''))) items.push({ k: 'bad', d, t: `${c.codigo} com vigência expirada há ${-d} dia(s)`, s: 'Confirmar prorrogação, novo contrato ou encerramento', h: `#/empresa/${c.empresaId}/contratos?k=${c.id}` });
+      const ident = [c.unidade || c.tomador, c.numero && !isGap(c.numero) ? 'Contrato nº ' + c.numero : '', e ? (e.fantasia || e.razao) : ''].filter(Boolean).join(' · ');
+      if (d >= 0 && d <= 90) items.push({ k: d <= 30 ? 'bad' : 'warn', d, t: `${c.codigo} vence em ${d} dia(s)`, s: ident, h: `#/empresa/${c.empresaId}/contratos?k=${c.id}` });
+      else if (d < 0 && d > -120 && !/encerrad/i.test((c.status || '') + (c.grupo || ''))) items.push({ k: 'bad', d, t: `${c.codigo} com vigência expirada há ${-d} dia(s)`, s: ident, s2: 'Confirmar prorrogação, novo contrato ou encerramento', h: `#/empresa/${c.empresaId}/contratos?k=${c.id}` });
     });
     DB.where('achados', a => (!empresaId || a.empresaId === empresaId) && achadoAberto(a) && isISO(a.prazo) && daysUntil(a.prazo) < 0).forEach(a => items.push({ k: 'bad', d: daysUntil(a.prazo), t: `Ação ${a.codigo || ''} com prazo vencido`, s: a.achado, h: `#/empresa/${a.empresaId}/achados` }));
     if (!items.length) return `<div class="empty sm">${icon('check')}<p>Nenhum alerta no momento.</p></div>`;
     items.sort((a, b) => a.d - b.d);
-    return `<div data-mxw><ul class="alerts">${mxItens(items.map(i => `<li class="${i.k}"><a href="${i.h}">${icon('alert')}<div><b>${esc(i.t)}</b><small>${esc(String(i.s || '').slice(0, 110))}</small></div></a></li>`), 8)}</ul>${mxBtn(items.length, 8, 'alerta(s)')}</div>`;
+    return `<div data-mxw><ul class="alerts">${mxItens(items.map(i => `<li class="${i.k}"><a href="${i.h}">${icon('alert')}<div><b>${esc(i.t)}</b><small>${esc(String(i.s || '').slice(0, 140))}</small>${i.s2 ? `<small>${esc(i.s2)}</small>` : ''}</div></a></li>`), 8)}</ul>${mxBtn(items.length, 8, 'alerta(s)')}</div>`;
   },
   agendaItem(p) {
     const proc = DB.get('processos', p.processoId), dem = !proc && p.demandaId && DB.get('demandas', p.demandaId), d = daysUntil(p.data);
@@ -3876,7 +3878,7 @@ const Docs = {
     Tarefa.api('pegar', tch, tb, true).catch(() => {});
     let ti = -1, tok = 0;
     for (const x of Docs.fila) {
-      ti++; Tarefa.api('atualizar', tch, { ...tb, i: ti, ok: tok, cod: x.file.name, onde: x.file.name.toLowerCase().endsWith('.xlsx') ? 'planilha' : 'guardando no Drive e lendo com IA' }).catch(() => {});
+      ti++; const { c: cc } = Docs.cont(); Tarefa.api('atualizar', tch, { ...tb, i: ti, ok: tok, lidos: cc.lido, meio: cc.meio, erro: cc.erro, cod: x.file.name, onde: x.file.name.toLowerCase().endsWith('.xlsx') ? 'planilha' : 'guardando no Drive e lendo com IA' }).catch(() => {});
       const set = (st, cls) => { x.st = st; x.cls = cls; Docs.drawList(); if (cls === 'ok') tok++; };
       if (x.file.name.toLowerCase().endsWith('.xlsx')) { planilhas.push(x.file); set('planilha — será importada', 'ok'); continue; }
       if (Docs._parar) { x.st = 'não processado (parado)'; continue; }
@@ -3905,7 +3907,7 @@ const Docs = {
       } catch (err) { r.erro = err.message; x.k = 'erro'; set('erro: ' + err.message, 'err'); }
       res.push(r); try { await Docs.ret.gravar(rk, Docs.ret.arq(x), r); } catch (_) {}
     }
-    Tarefa.api('soltar', tch, { ...tb, i: tb.n, ok: tok }).catch(() => {});
+    Tarefa.api('soltar', tch, (() => { const { c: cc } = Docs.cont(); return { ...tb, i: tb.n, ok: tok, lidos: cc.lido, meio: cc.meio, erro: cc.erro }; })()).catch(() => {});
     if (opt.geral) res.forEach(r => r._geral = opt.geral);
     const seguir = () => { if (!e) return Docs.novaEmpresa(res, planilhas); Docs.finalizar(e, res, planilhas); };
     const aberta = !!$('#dList');
@@ -8179,15 +8181,39 @@ const Tarefa = {
     if (B && eid && !AuditCons._rodando) { const t = outras.find(x => x.chave === 'auditoria:' + eid); B.disabled = !!t; if (P) { if (t) P.innerHTML = Tarefa.progHtml(t); else if (P.dataset.tf) P.innerHTML = ''; P.dataset.tf = t ? '1' : ''; } }
     // selo
     let el = $('#tfSelo'); const t = outras.find(x => !Tarefa._ocultos[x.chave + x.ini]);
-    if (!t || $('#acSelo') || (P && B && eid && 'auditoria:' + eid === t.chave)) { el?.remove(); }
+    if (!t || $('#acSelo') || $('#tfVer') || (P && B && eid && 'auditoria:' + eid === t.chave)) { el?.remove(); }
     else {
       if (!el) { el = document.createElement('div'); el.id = 'tfSelo'; document.body.appendChild(el); }
       el.className = 'ac-selo tf';
       el.innerHTML = `<div class="r"><b>${icon('sparkle')} ${esc(Tarefa.quem(t))}</b><button type="button" class="x" data-tfx>×</button></div><div class="r"><small class="d" title="${esc((t.titulo || '') + ' · ' + (t.empresa || ''))}">${esc(t.titulo || 'Auditoria consultiva')} · ${esc(t.empresa || '')}</small><small class="n">${Math.min((t.i || 0) + 1, t.n || 0)} de ${t.n || 0}${t.unid ? ' ' + esc(t.unid) : ''}</small></div><div class="bar"><i style="width:${Math.round((t.i || 0) / (t.n || 1) * 100)}%"></i></div><div class="r"><small class="d" title="${esc(t.cod || '')}">${esc(t.cod || '')}${Tarefa.resta(t) ? ' · ' + Tarefa.resta(t) + ' restante(s)' : ''}${t.parar ? ' · parando…' : ''}</small><span class="n">${t.por === Tarefa.eu && !t.parar && t.chave.startsWith('auditoria:') ? '<button type="button" data-tfpar="' + esc(t.chave) + '">parar</button> ' : ''}<button type="button" data-tfv>ver</button></span></div>`;
       $('[data-tfx]', el).onclick = () => { Tarefa._ocultos[t.chave + t.ini] = 1; el.remove(); };
-      $('[data-tfv]', el).onclick = () => { const e = DB.get('empresas', t.chave.split(':')[1]); if (!e) return UI.toast(`${t.nome} está cadastrando a empresa a partir dos documentos: ela aparece na lista quando a conferência terminar.`, 'ok', 7000); location.hash = '#/empresa/' + e.id + (t.chave.startsWith('juntada:') ? '/documentos' : ''); if (t.chave.startsWith('auditoria:')) setTimeout(() => Report.dialog(e), 300); };
+      $('[data-tfv]', el).onclick = () => { if (t.chave.startsWith('juntada:')) return Tarefa.ver(t.chave); const e = DB.get('empresas', t.chave.split(':')[1]); if (!e) return; location.hash = '#/empresa/' + e.id + (t.chave.startsWith('juntada:') ? '/documentos' : ''); if (t.chave.startsWith('auditoria:')) setTimeout(() => Report.dialog(e), 300); };
     }
     $$('[data-tfpar]').forEach(b => b.onclick = () => { b.disabled = true; Tarefa.pedirParar(b.dataset.tfpar); });
+    Tarefa.verHtml();
+  },
+  /** “ver” no selo de uma juntada/cadastro de outro aparelho: janela resumida no meio da tela, atualizada a cada sinal */
+  ver(chave) {
+    Tarefa._ver = chave; const t = Tarefa.todas[chave] || Tarefa.todas['fim:' + chave] || {};
+    const m = UI.modal({ title: t.titulo || 'Processamento de documentos', sub: '<span id="tfVerSub"></span>', body: '<div id="tfVer"></div>' });
+    m.classList.add('mk-center'); Tarefa.verHtml(); Tarefa.render();
+  },
+  verHtml() {
+    const el = $('#tfVer'); if (!el) return;
+    const k = Tarefa._ver, t = Tarefa.todas[k], f = Tarefa.todas['fim:' + k], x = t || f, N = v => Number(v || 0).toLocaleString('pt-BR');
+    const hm = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (x && $('#tfVerSub')) $('#tfVerSub').textContent = [Tarefa.quem(x), x.empresa, 'desde ' + hm(x.ini)].filter(Boolean).join(' · ');
+    if (!x) { el.innerHTML = '<p class="muted">Sem sinal do aparelho que estava processando há mais de 10 minutos (aba fechada, aparelho suspenso ou sem internet?). O que já foi processado fica guardado nele e pode ser retomado de lá.</p>'; return; }
+    const n = x.n || 0, i = f && !t ? n : Math.min(x.i || 0, n), pct = Math.floor(i / (n || 1) * 100);
+    const sep = x.lidos !== undefined, lid = sep ? x.lidos : (x.ok || 0), meio = sep ? x.meio || 0 : 0, err = sep ? x.erro || 0 : Math.max(0, i - (x.ok || 0));
+    const w = v => (v / (n || 1) * 100).toFixed(2) + '%', sinal = Math.round((Date.now() - (x.at || Date.now())) / 60000);
+    const chip = (v, rot, cls) => `<div class="mk-chip"><b class="${cls}">${N(v)}</b><span>${rot}</span></div>`;
+    el.innerHTML = `<div class="mkv">
+      <div class="mk-big">${N(f && !t ? n : Math.min(i + 1, n))} <small>de ${N(n)} ${esc(String(x.unid || 'arquivo(s)').replace('(s)', 's'))} · ${f && !t ? 100 : pct}%</small></div>
+      <div class="mk-bar"><i style="width:${w(lid)};background:#1f8a4c"></i><i style="width:${w(meio)};background:#c9a227"></i><i style="width:${w(err)};background:${sep ? '#b4233c' : '#c9a227'}"></i></div>
+      ${t ? `<div class="mk-now"><span>Agora${t.onde ? ' · ' + esc(t.onde) : ''}</span><b title="${esc(t.cod || '')}">${esc(t.cod || '—')}</b></div>` : `<div class="mk-now ok"><span>${icon('check')} Concluído às ${hm(f.fim)}</span><b>Falta a conferência no aparelho de quem processou</b></div>`}
+      <div class="mk-chips${sep ? '' : ' dois'}">${chip(lid, 'lidos', 't-ok')}${sep ? chip(meio, 'IA pendente', 't-warn') + chip(err, 'com erro', 't-bad') : chip(err, 'IA pendente ou erro', 't-warn')}</div>
+      ${t ? `<div class="mk-foot"><span>${Tarefa.resta(t) ? Tarefa.resta(t) + ' restante(s)' : 'calculando o tempo…'}</span><span class="${sinal >= 5 ? 't-warn' : ''}">sinal: ${sinal < 1 ? 'agora' : 'há ' + sinal + ' min'}</span></div>` : ''}</div>`;
   }
 };
 
