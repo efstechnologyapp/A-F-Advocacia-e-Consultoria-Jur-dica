@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.42.0';
+const APP_VERSAO = '1.42.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.42.1', data: '02/12/2026', itens: ['Juntada de documentos e cadastro de empresa pelos documentos: o progresso (arquivo atual, quantos faltam, tempo estimado) aparece no selo do canto da tela para os demais membros do escritório, como já acontecia na análise da IA; ao terminar, todos recebem o aviso.'] },
   { numero: '1.42.0', data: '01/12/2026', itens: ['Relatório de auditoria: ao clicar em Gerar, a caixinha pergunta se inclui o parecer conclusivo redigido pela IA. A IA usa só o que o sistema apurou (conferências, divergências, documentos faltantes, CCT, repactuação, riscos) e o parecer entra como última seção, para revisão no editor.', 'Histórico de relatórios indica os que tiveram parecer da IA.'] },
   { numero: '1.41.4', data: '01/12/2026', itens: ['Vigência no relatório: início e término conferidos separadamente — ✓ verde quando a planilha bate com o documento, legenda vermelha quando diverge (no início, dizendo o termo inicial que o contrato prevê); sem o documento que prova o início, a nota cinza fica no próprio início.'] },
   { numero: '1.41.3', data: '01/12/2026', itens: ['CCT de outra categoria vinculada ao contrato (ex.: limpeza num contrato de cozinheiras) não é mais enviada à IA na análise.', 'Oportunidade de repactuação apontada pela IA com base numa CCT de outra categoria ganha legenda vermelha no relatório, na ficha e na planilha comparativa.'] },
@@ -3767,8 +3768,13 @@ const Docs = {
     const go = $('#dGo'); go.disabled = true; go.innerHTML = icon('sync', 'spin') + ' Processando…';
     $$('[data-rmf]').forEach(b => b.remove());
     const planilhas = [], res = [];
+    // progresso visível para o resto do escritório (selo no canto da tela de quem estiver no app)
+    const tch = 'juntada:' + (e ? e.id : '_nova') + ':' + Tarefa.disp(), tb = { empresa: e ? (e.fantasia || e.razao) : 'nova empresa', titulo: e ? 'Juntada de documentos' : 'Cadastro de empresa pelos documentos', n: Docs.fila.length, i: 0, unid: 'arquivo(s)' };
+    Tarefa.api('pegar', tch, tb, true).catch(() => {});
+    let ti = -1, tok = 0;
     for (const x of Docs.fila) {
-      const set = (st, cls) => { x.st = st; x.cls = cls; Docs.drawList(); };
+      ti++; Tarefa.api('atualizar', tch, { ...tb, i: ti, ok: tok, cod: x.file.name, onde: x.file.name.toLowerCase().endsWith('.xlsx') ? 'planilha' : 'guardando no Drive e lendo com IA' }).catch(() => {});
+      const set = (st, cls) => { x.st = st; x.cls = cls; Docs.drawList(); if (cls === 'ok') tok++; };
       if (x.file.name.toLowerCase().endsWith('.xlsx')) { planilhas.push(x.file); set('planilha — será importada', 'ok'); continue; }
       const r = { nome: x.file.name, path: x.path, size: x.file.size };
       try {
@@ -3784,6 +3790,7 @@ const Docs = {
       } catch (err) { r.erro = err.message; set('erro: ' + err.message, 'err'); }
       res.push(r);
     }
+    Tarefa.api('soltar', tch, { ...tb, i: tb.n, ok: tok }).catch(() => {});
     UI.closeModal();
     if (!e) return Docs.novaEmpresa(res, planilhas);
     if (opt.geral) res.forEach(r => r._geral = opt.geral);
@@ -8022,7 +8029,7 @@ const Tarefa = {
     const fins = Object.entries(Tarefa.todas).filter(([k]) => k.startsWith('fim:'));
     if (!Tarefa._vistos) Tarefa._vistos = new Set(fins.map(([k, t]) => k + t.fim)); // ao abrir o app, não avisa o que já tinha terminado
     fins.forEach(([k, t]) => { const id = k + t.fim; if (Tarefa._vistos.has(id)) return; Tarefa._vistos.add(id); if (t.disp === Tarefa.disp()) return;
-      UI.toast(`${t.titulo || 'Análise'} da ${t.empresa || 'empresa'} concluída por ${t.por === Tarefa.eu ? 'você (no outro aparelho)' : t.nome}: ${t.ok || 0} de ${t.n || 0} contrato(s). Atualizando os dados…`, 'ok', 9000);
+      UI.toast(`${t.titulo || 'Análise'} — ${t.empresa || 'empresa'}: concluída por ${t.por === Tarefa.eu ? 'você (no outro aparelho)' : t.nome} (${t.ok || 0} de ${t.n || 0} ${t.unid || 'contrato(s)'}).${t.chave && t.chave.startsWith('juntada:') ? ' Falta a conferência de quem juntou.' : ''} Atualizando os dados…`, 'ok', 9000);
       DB.pull().then(() => App.render(true)).catch(() => {}); });
     Tarefa.render();
   },
@@ -8054,9 +8061,9 @@ const Tarefa = {
     else {
       if (!el) { el = document.createElement('div'); el.id = 'tfSelo'; document.body.appendChild(el); }
       el.className = 'ac-selo tf';
-      el.innerHTML = `<div class="r"><b>${icon('sparkle')} ${esc(Tarefa.quem(t))}</b><button type="button" class="x" data-tfx>×</button></div><div class="r"><small>${esc(t.titulo || 'Auditoria consultiva')} · ${esc(t.empresa || '')}</small><small>${Math.min((t.i || 0) + 1, t.n || 0)} de ${t.n || 0}</small></div><div class="bar"><i style="width:${Math.round((t.i || 0) / (t.n || 1) * 100)}%"></i></div><div class="r"><small>${esc(t.cod || '')}${Tarefa.resta(t) ? ' · ' + Tarefa.resta(t) + ' restante(s)' : ''}${t.parar ? ' · parando…' : ''}</small><span>${t.por === Tarefa.eu && !t.parar ? '<button type="button" data-tfpar="' + esc(t.chave) + '">parar</button> ' : ''}<button type="button" data-tfv>ver</button></span></div>`;
+      el.innerHTML = `<div class="r"><b>${icon('sparkle')} ${esc(Tarefa.quem(t))}</b><button type="button" class="x" data-tfx>×</button></div><div class="r"><small>${esc(t.titulo || 'Auditoria consultiva')} · ${esc(t.empresa || '')}</small><small>${Math.min((t.i || 0) + 1, t.n || 0)} de ${t.n || 0}${t.unid ? ' ' + esc(t.unid) : ''}</small></div><div class="bar"><i style="width:${Math.round((t.i || 0) / (t.n || 1) * 100)}%"></i></div><div class="r"><small>${esc(t.cod || '')}${Tarefa.resta(t) ? ' · ' + Tarefa.resta(t) + ' restante(s)' : ''}${t.parar ? ' · parando…' : ''}</small><span>${t.por === Tarefa.eu && !t.parar && t.chave.startsWith('auditoria:') ? '<button type="button" data-tfpar="' + esc(t.chave) + '">parar</button> ' : ''}<button type="button" data-tfv>ver</button></span></div>`;
       $('[data-tfx]', el).onclick = () => { Tarefa._ocultos[t.chave + t.ini] = 1; el.remove(); };
-      $('[data-tfv]', el).onclick = () => { const e = DB.get('empresas', t.chave.split(':')[1]); if (e) { location.hash = '#/empresa/' + e.id; setTimeout(() => Report.dialog(e), 300); } };
+      $('[data-tfv]', el).onclick = () => { const e = DB.get('empresas', t.chave.split(':')[1]); if (!e) return UI.toast(`${t.nome} está cadastrando a empresa a partir dos documentos: ela aparece na lista quando a conferência terminar.`, 'ok', 7000); location.hash = '#/empresa/' + e.id + (t.chave.startsWith('juntada:') ? '/documentos' : ''); if (t.chave.startsWith('auditoria:')) setTimeout(() => Report.dialog(e), 300); };
     }
     $$('[data-tfpar]').forEach(b => b.onclick = () => { b.disabled = true; Tarefa.pedirParar(b.dataset.tfpar); });
   }
