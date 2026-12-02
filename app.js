@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.42.1';
+const APP_VERSAO = '1.42.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.42.3', data: '02/12/2026', itens: ['UF do tomador: letras acentuadas passam a contar como letra — “PARAÍBA” não é mais lido como BA (Bahia) na importação da planilha e no vínculo de CCT.'] },
+  { numero: '1.42.2', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos: painel de progresso no topo da janela — arquivo atual, quantos faltam, percentual, tempo restante estimado e barra por situação; contadores clicáveis filtram a lista (guardados e lidos, só guardados com IA pendente, com erro, aguardando); a lista acompanha o arquivo atual e a aba do navegador mostra o percentual.'] },
   { numero: '1.42.1', data: '02/12/2026', itens: ['Juntada de documentos e cadastro de empresa pelos documentos: o progresso (arquivo atual, quantos faltam, tempo estimado) aparece no selo do canto da tela para os demais membros do escritório, como já acontecia na análise da IA; ao terminar, todos recebem o aviso.'] },
   { numero: '1.42.0', data: '01/12/2026', itens: ['Relatório de auditoria: ao clicar em Gerar, a caixinha pergunta se inclui o parecer conclusivo redigido pela IA. A IA usa só o que o sistema apurou (conferências, divergências, documentos faltantes, CCT, repactuação, riscos) e o parecer entra como última seção, para revisão no editor.', 'Histórico de relatórios indica os que tiveram parecer da IA.'] },
   { numero: '1.41.4', data: '01/12/2026', itens: ['Vigência no relatório: início e término conferidos separadamente — ✓ verde quando a planilha bate com o documento, legenda vermelha quando diverge (no início, dizendo o termo inicial que o contrato prevê); sem o documento que prova o início, a nota cinza fica no próprio início.'] },
@@ -3659,12 +3661,12 @@ const Docs = {
 
   lote: 0,
   open(e) {
-    Docs.fila = []; Docs.lote++; // uma nova juntada encerra a conferência que tenha ficado pendente
+    Docs.fila = []; Docs.lote++; Docs._ini = 0; Docs.filtro = 'todos'; // uma nova juntada encerra a conferência que tenha ficado pendente
     const m = UI.modal({
       title: e ? 'Juntar documentos' : 'Nova empresa a partir dos documentos', sub: e ? esc(e.fantasia || e.razao) : 'Arraste os contratos e a planilha: o app identifica a empresa contratada, busca o CNPJ na Receita e cadastra tudo', wide: true,
       body: `<div class="drop" id="drop">${icon('upload')}<b>Arraste aqui a pasta ou os arquivos</b><span>Contratos, termos aditivos, termos de referência (PDF), a planilha de auditoria (.xlsx) ou um .zip com tudo</span>
         <div class="btn-row center"><label class="btn ghost sm">Escolher arquivos<input type="file" multiple hidden id="dFiles" accept=".pdf,.xlsx,.zip,.png,.jpg,.jpeg"></label><label class="btn ghost sm">Escolher pasta<input type="file" hidden id="dDir" webkitdirectory multiple></label></div></div>
-        <p class="muted small">Arquivos .rar não podem ser lidos pelo navegador: descompacte antes (no Windows: botão direito › Extrair tudo) e arraste a pasta.</p>
+        <p class="muted small" id="dRar">Arquivos .rar não podem ser lidos pelo navegador: descompacte antes (no Windows: botão direito › Extrair tudo) e arraste a pasta.</p>
         <div id="dList"></div>
         ${e ? `<div class="dg-box"><b>Esses documentos são:</b>
           <label class="dg-op"><input type="radio" name="dTipo" value="esp" checked> <span><b>De contratos específicos</b> <small class="muted">contrato, aditivo, apostilamento, OS… — o app identifica o contrato de cada arquivo</small></span></label>
@@ -3710,10 +3712,31 @@ const Docs = {
   drawList() {
     const L = $('#dList'); if (!L) return;
     const kb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-    L.innerHTML = Docs.fila.length ? `<ul class="dfiles">${Docs.fila.map((x, i) => `<li class="${x.cls || ''}">${icon(x.file.name.toLowerCase().endsWith('.xlsx') ? 'list' : 'file')}<div><b>${esc(x.file.name)}</b><small>${kb(x.file.size)}${x.match ? ' · ' + esc(x.match) : ''}</small></div><span class="dst">${x.cls === 'busy' ? icon('sync', 'spin') : x.cls === 'ok' ? icon('check') : x.cls === 'err' ? icon('alert') : ''} ${esc(x.st)}</span>${x.cls ? '' : `<button class="icon-btn sm" data-rmf="${i}">${icon('x')}</button>`}</li>`).join('')}</ul>` : '';
+    const F = Docs.filtro || 'todos', ve = x => F === 'todos' || Docs.estado(x) === F;
+    L.innerHTML = Docs.fila.length ? `<ul class="dfiles">${Docs.fila.map((x, i) => !ve(x) ? '' : `<li class="${x.cls || ''}"${x.cls === 'busy' ? ' data-atual' : ''}>${icon(x.file.name.toLowerCase().endsWith('.xlsx') ? 'list' : 'file')}<div><b>${esc(x.file.name)}</b><small>${kb(x.file.size)}${x.match ? ' · ' + esc(x.match) : ''}</small></div><span class="dst">${x.cls === 'busy' ? icon('sync', 'spin') : x.cls === 'ok' ? icon('check') : x.cls === 'err' ? icon('alert') : ''} ${esc(x.st)}</span>${x.cls || Docs._ini ? '' : `<button class="icon-btn sm" data-rmf="${i}">${icon('x')}</button>`}</li>`).join('')}</ul>` : '';
     $$('[data-rmf]', L).forEach(b => b.onclick = () => { Docs.fila.splice(+b.dataset.rmf, 1); Docs.drawList(); });
+    if (Docs._ini) { Docs.prog(); if (F === 'todos') { const at = $('[data-atual]', L), ul = $('.dfiles', L); if (at && ul) ul.scrollTop = at.offsetTop - ul.offsetTop - 60; } }
     const n = Docs.fila.length; $('#dCount') && ($('#dCount').textContent = n ? `${n} arquivo(s)` : '');
     $('#dGo') && ($('#dGo').disabled = !n);
+  },
+  /** situação de um arquivo na fila: lido | meio (guardado, IA pendente) | erro | agora | espera */
+  estado(x) { return x.cls === 'busy' ? 'agora' : x.k || (x.cls === 'ok' ? 'lido' : x.cls === 'err' ? 'erro' : x.cls ? 'lido' : 'espera'); },
+  /** painel de progresso da juntada (topo da janela) e percentual na aba do navegador */
+  prog() {
+    const L = $('#dList'); if (!L) return;
+    let P = $('#dProg'); if (!P) { L.insertAdjacentHTML('beforebegin', '<div class="dprog" id="dProg"></div>'); P = $('#dProg'); }
+    const n = Docs.fila.length, c = { lido: 0, meio: 0, erro: 0, agora: 0, espera: 0 }; Docs.fila.forEach(x => c[Docs.estado(x)]++);
+    const feitos = c.lido + c.meio + c.erro, pct = n ? Math.floor(feitos / n * 100) : 0, fim = feitos === n;
+    const ms = feitos ? (Date.now() - Docs._ini) / feitos * (n - feitos) : 0, m = Math.round(ms / 60000);
+    const resta = !feitos || fim ? '' : m < 1 ? 'menos de 1 min restante' : m < 60 ? `≈ ${m} min restantes` : `≈ ${Math.floor(m / 60)} h ${m % 60} min restantes`;
+    const atual = Docs.fila.find(x => x.cls === 'busy'), F = Docs.filtro || 'todos', w = k => (c[k] / (n || 1) * 100).toFixed(2) + '%', N = v => v.toLocaleString('pt-BR');
+    const chip = (k, rot, cor, v) => `<button type="button" class="dp-chip${F === k ? ' on' : ''}" data-dpf="${k}">${cor ? `<i style="background:${cor}"></i>` : ''}${rot} ${N(v)}</button>`;
+    P.innerHTML = `<div class="dp-t"><b>${fim ? `Concluído: ${N(n)} arquivo(s)` : `Processando ${N(Math.min(feitos + 1, n))} de ${N(n)} arquivo(s) — ${pct}%`}</b><span class="muted small">iniciado às ${new Date(Docs._ini).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${resta ? ' · ' + resta : ''}</span></div>
+      <div class="dp-bar"><i style="width:${w('lido')};background:var(--good,#1f8a4c)"></i><i style="width:${w('meio')};background:#c9a227"></i><i style="width:${w('erro')};background:#b4233c"></i></div>
+      <div class="dp-cnt">${chip('todos', 'Todos', '', n)}${chip('lido', 'Guardados e lidos', '#1f8a4c', c.lido)}${chip('meio', 'Só guardados (IA pendente)', '#c9a227', c.meio)}${chip('erro', 'Com erro', '#b4233c', c.erro)}${chip('espera', 'Aguardando', '#9aa3ad', c.espera + c.agora)}</div>
+      ${atual ? `<div class="dp-now">Agora: <b>${esc(atual.file.name)}</b> — ${esc(atual.st || '')}</div>` : ''}`;
+    $$('[data-dpf]', P).forEach(b => b.onclick = () => { Docs.filtro = b.dataset.dpf === 'espera' ? 'espera' : b.dataset.dpf; Docs.drawList(); });
+    document.title = fim ? Docs._tit : `(${pct}%) Lendo documentos — ${Docs._tit}`;
   },
   b64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(file); }); },
 
@@ -3766,6 +3789,7 @@ const Docs = {
   /* ---------- processamento ---------- */
   async processar(e, opt) {
     const go = $('#dGo'); go.disabled = true; go.innerHTML = icon('sync', 'spin') + ' Processando…';
+    Docs._ini = Date.now(); Docs._tit = Docs._tit || document.title.replace(/^\(\d+%\) Lendo documentos — /, ''); Docs.filtro = 'todos'; Docs.fila.forEach(x => { delete x.k; }); ['#drop', '#dRar'].forEach(q => { const el = $(q); if (el) el.hidden = true; });
     $$('[data-rmf]').forEach(b => b.remove());
     const planilhas = [], res = [];
     // progresso visível para o resto do escritório (selo no canto da tela de quem estiver no app)
@@ -3786,11 +3810,13 @@ const Docs = {
           const up = await juntarELer({ empresaKey: e ? e.id : '_classificar', empresa: e ? (e.fantasia || e.razao) : '_A classificar', nome: x.file.name, mime: x.file.type || 'application/pdf', base64: await Docs.b64(x.file), ler, leitura }, t => set(t, 'busy'));
           r.link = up.url; r.fileId = up.id; r.ia = up.ia || null; if (up.iaErro) r.iaErro = up.iaErro;
         }
+        x.k = r.iaErro ? (r.link ? 'meio' : 'erro') : 'lido';
         set(r.iaErro ? (r.link ? 'guardado no Drive' : 'pronto') + ' (IA: ' + r.iaErro.slice(0, 60) + ')' : r.ia ? (r.link ? 'guardado e lido' : 'lido') : r.link ? 'guardado no Drive' : 'pronto', r.iaErro ? 'err' : 'ok');
-      } catch (err) { r.erro = err.message; set('erro: ' + err.message, 'err'); }
+      } catch (err) { r.erro = err.message; x.k = 'erro'; set('erro: ' + err.message, 'err'); }
       res.push(r);
     }
     Tarefa.api('soltar', tch, { ...tb, i: tb.n, ok: tok }).catch(() => {});
+    Docs.prog(); Docs._ini = 0; document.title = Docs._tit || document.title;
     UI.closeModal();
     if (!e) return Docs.novaEmpresa(res, planilhas);
     if (opt.geral) res.forEach(r => r._geral = opt.geral);
@@ -4065,7 +4091,7 @@ const DocComum = {
   /** sigla do estado num texto ("…/ES", "Municipal ES", "Espírito Santo"); livre=true aceita "de ES" em minúsculas */
   ufDe(t, livre) {
     t = String(t || ''); const ks = Object.keys(DocComum.UFS);
-    const m = t.match(new RegExp('(?:^|[^A-Za-z])(' + ks.join('|') + ')(?![A-Za-z])', livre ? 'i' : ''));
+    const m = t.match(new RegExp('(?<!\\p{L})(' + ks.join('|') + ')(?!\\p{L})', livre ? 'iu' : 'u')); // letras acentuadas contam como letra: o "BA" de "PARAÍBA" não é Bahia
     if (m) return m[1].toUpperCase();
     const n = norm(t); return Object.entries(DocComum.UFS).sort((a, b) => b[1].length - a[1].length).find(([, nome]) => new RegExp('\\b' + nome + '\\b').test(n))?.[0] || '';
   },
