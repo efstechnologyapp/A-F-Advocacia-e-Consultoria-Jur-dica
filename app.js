@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.43.0';
+const APP_VERSAO = '1.44.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.44.0', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos: a janela de progresso pode ser minimizada — vira um selo no canto com a contagem e o tempo restante, e o app fica livre para outras tarefas; “abrir” traz a janela de volta.', 'Ao terminar com a janela minimizada, nada abre sozinho: o selo fica verde com o botão “Revisar”. Fechar ou recarregar a aba durante o processamento pede confirmação.'] },
+  { numero: '1.43.1', data: '02/12/2026', itens: ['Selo de tarefa em andamento: nomes longos de arquivo são abreviados com “…” e o botão “ver” fica sempre visível.'] },
   { numero: '1.43.0', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos com retomada: cada arquivo processado fica guardado no navegador; se a janela fechar, o app avisa e, ao selecionar de novo a mesma pasta ou .zip, pula o que já foi guardado e continua de onde parou — com opção de ler de novo com a IA os que ficaram sem leitura.', '“Revisar o que já foi processado”: cadastra a empresa e os contratos com o que já foi lido, mesmo sem os arquivos; botão “Parar e revisar” durante o processamento.'] },
   { numero: '1.42.3', data: '02/12/2026', itens: ['UF do tomador: letras acentuadas passam a contar como letra — “PARAÍBA” não é mais lido como BA (Bahia) na importação da planilha e no vínculo de CCT.'] },
   { numero: '1.42.2', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos: painel de progresso no topo da janela — arquivo atual, quantos faltam, percentual, tempo restante estimado e barra por situação; contadores clicáveis filtram a lista (guardados e lidos, só guardados com IA pendente, com erro, aguardando); a lista acompanha o arquivo atual e a aba do navegador mostra o percentual.'] },
@@ -1161,7 +1163,7 @@ const UI = {
   closeModal() {
     $('#modal')?.remove(); document.body.classList.remove('noscroll');
     // se algo foi gravado enquanto a janela estava aberta, redesenha a tela por trás ao fechar (listas e cards não ficam desatualizados)
-    setTimeout(() => { try { AuditCons.selo(); } catch (_) {} if (!$('#modal') && UI._rev0 !== undefined) { const mudou = DB.rev !== UI._rev0; UI._rev0 = undefined; if (mudou) try { App.render(true); } catch (_) {} } }, 0);
+    setTimeout(() => { try { AuditCons.selo(); } catch (_) {} try { if ((Docs._ini || Docs._pend) && !$('#dList')) Docs.selo(); } catch (_) {} if (!$('#modal') && UI._rev0 !== undefined) { const mudou = DB.rev !== UI._rev0; UI._rev0 = undefined; if (mudou) try { App.render(true); } catch (_) {} } }, 0);
   },
   confirm(msg, okLabel = 'Confirmar', danger = true) {
     return new Promise(res => {
@@ -3712,7 +3714,8 @@ const Docs = {
     $('#dGo', m).onclick = () => Docs.processar(e, { drive: $('#dDrive', m).checked, ia: $('#dIA', m).checked, geral: e && $('[name="dTipo"]:checked', m)?.value === 'geral' ? DocGeral.lerCfg(m) : null });
   },
   drawList() {
-    const L = $('#dList'); if (!L) return;
+    const L = $('#dList'); if (!L) { if (Docs._ini || Docs._pend) Docs.selo(); return; }
+    $('#dSelo')?.remove();
     const kb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
     const F = Docs.filtro || 'todos', ve = x => F === 'todos' || Docs.estado(x) === F;
     L.innerHTML = Docs.fila.length ? `<ul class="dfiles">${Docs.fila.map((x, i) => !ve(x) ? '' : `<li class="${x.cls || ''}"${x.cls === 'busy' ? ' data-atual' : ''}>${icon(x.file.name.toLowerCase().endsWith('.xlsx') ? 'list' : 'file')}<div><b>${esc(x.file.name)}</b><small>${kb(x.file.size)}${x.match ? ' · ' + esc(x.match) : ''}</small></div><span class="dst">${x.cls === 'busy' ? icon('sync', 'spin') : x.cls === 'ok' ? icon('check') : x.cls === 'err' ? icon('alert') : ''} ${esc(x.st)}</span>${x.cls || Docs._ini ? '' : `<button class="icon-btn sm" data-rmf="${i}">${icon('x')}</button>`}</li>`).join('')}</ul>` : '';
@@ -3727,20 +3730,50 @@ const Docs = {
   prog() {
     const L = $('#dList'); if (!L) return;
     let P = $('#dProg'); if (!P) { L.insertAdjacentHTML('beforebegin', '<div class="dprog" id="dProg"></div>'); P = $('#dProg'); }
-    const n = Docs.fila.length, c = { lido: 0, meio: 0, erro: 0, agora: 0, espera: 0 }; Docs.fila.forEach(x => c[Docs.estado(x)]++);
-    const feitos = c.lido + c.meio + c.erro, pct = n ? Math.floor(feitos / n * 100) : 0, fim = feitos === n;
-    const ms = feitos ? (Date.now() - Docs._ini) / feitos * (n - feitos) : 0, m = Math.round(ms / 60000);
-    const resta = !feitos || fim ? '' : m < 1 ? 'menos de 1 min restante' : m < 60 ? `≈ ${m} min restantes` : `≈ ${Math.floor(m / 60)} h ${m % 60} min restantes`;
+    const { n, c, feitos, pct, fim, resta } = Docs.cont();
     const atual = Docs.fila.find(x => x.cls === 'busy'), F = Docs.filtro || 'todos', w = k => (c[k] / (n || 1) * 100).toFixed(2) + '%', N = v => v.toLocaleString('pt-BR');
     const chip = (k, rot, cor, v) => `<button type="button" class="dp-chip${F === k ? ' on' : ''}" data-dpf="${k}">${cor ? `<i style="background:${cor}"></i>` : ''}${rot} ${N(v)}</button>`;
     P.innerHTML = `<div class="dp-t"><b>${fim ? `Concluído: ${N(n)} arquivo(s)` : `Processando ${N(Math.min(feitos + 1, n))} de ${N(n)} arquivo(s) — ${pct}%`}</b><span class="muted small">iniciado às ${new Date(Docs._ini).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${resta ? ' · ' + resta : ''}</span></div>
       <div class="dp-bar"><i style="width:${w('lido')};background:var(--good,#1f8a4c)"></i><i style="width:${w('meio')};background:#c9a227"></i><i style="width:${w('erro')};background:#b4233c"></i></div>
       <div class="dp-cnt">${chip('todos', 'Todos', '', n)}${chip('lido', 'Guardados e lidos', '#1f8a4c', c.lido)}${chip('meio', 'Só guardados (IA pendente)', '#c9a227', c.meio)}${chip('erro', 'Com erro', '#b4233c', c.erro)}${chip('espera', 'Aguardando', '#9aa3ad', c.espera + c.agora)}</div>
       ${atual ? `<div class="dp-now">Agora: <b>${esc(atual.file.name)}</b> — ${esc(atual.st || '')}</div>` : ''}
-      ${!fim ? `<div class="dp-act"><small class="muted">Tudo o que já foi processado fica guardado neste navegador: se a janela fechar, dá para continuar de onde parou.</small>${Docs._parar ? '<b class="small">Parando após o arquivo atual…</b>' : '<button type="button" class="btn ghost sm" id="dPar">Parar e revisar o que já foi processado</button>'}</div>` : ''}`;
+      ${!fim ? `<div class="dp-act"><small class="muted">Tudo o que já foi processado fica guardado neste navegador: se a janela fechar, dá para continuar de onde parou.</small><span class="btn-row"><button type="button" class="btn ghost sm" id="dMin">Minimizar e continuar usando o app</button>${Docs._parar ? '<b class="small">Parando após o arquivo atual…</b>' : '<button type="button" class="btn ghost sm" id="dPar">Parar e revisar o que já foi processado</button>'}</span></div>` : ''}`;
+    $('#dMin', P) && ($('#dMin', P).onclick = () => Docs.minimizar());
     $('#dPar', P) && ($('#dPar', P).onclick = () => { Docs._parar = true; Docs.prog(); });
     $$('[data-dpf]', P).forEach(b => b.onclick = () => { Docs.filtro = b.dataset.dpf === 'espera' ? 'espera' : b.dataset.dpf; Docs.drawList(); });
     document.title = fim ? Docs._tit : `(${pct}%) Lendo documentos — ${Docs._tit}`;
+  },
+  cont() {
+    const n = Docs.fila.length, c = { lido: 0, meio: 0, erro: 0, agora: 0, espera: 0 }; Docs.fila.forEach(x => c[Docs.estado(x)]++);
+    const feitos = c.lido + c.meio + c.erro, pct = n ? Math.floor(feitos / n * 100) : 0, fim = feitos === n;
+    const ms = feitos && Docs._ini ? (Date.now() - Docs._ini) / feitos * (n - feitos) : 0, m = Math.round(ms / 60000);
+    const resta = !feitos || fim || !Docs._ini ? '' : m < 1 ? 'menos de 1 min restante' : m < 60 ? `≈ ${m} min restantes` : `≈ ${Math.floor(m / 60)} h ${m % 60} min restantes`;
+    return { n, c, feitos, pct, fim, resta };
+  },
+  /** janela de progresso minimizada: selo no canto; o processamento continua e o resto do app fica livre */
+  minimizar() { Docs._min = true; UI.closeModal(); Docs.selo(); },
+  /** reabre a janela de progresso a partir do selo */
+  reabrir() {
+    if (!Docs._ini) return;
+    UI.modal({ title: Docs._e ? 'Juntar documentos' : 'Nova empresa a partir dos documentos', sub: Docs._e ? esc(Docs._e.fantasia || Docs._e.razao) : 'Processando os documentos', wide: true, body: '<div id="dList"></div>',
+      foot: `<span class="muted small" id="dCount"></span><span class="sp"></span><button class="btn ghost" data-close>Minimizar</button>` });
+    Docs._min = false; Docs.drawList();
+  },
+  selo() {
+    let el = $('#dSelo'); if (!Docs._ini && !Docs._pend) { el?.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'dSelo'; document.body.appendChild(el); }
+    const N = v => v.toLocaleString('pt-BR'), { n, c, feitos, pct, resta } = Docs.cont(), atual = Docs.fila.find(x => x.cls === 'busy');
+    const tit = Docs._e ? 'Juntando documentos' : 'Cadastrando pelos documentos', emp = Docs._e ? (Docs._e.fantasia || Docs._e.razao) : 'nova empresa';
+    if (Docs._pend) {
+      el.className = 'ac-selo ok';
+      el.innerHTML = `<div class="r"><b>${icon('check')} Documentos processados</b></div><div class="r"><small class="d">${esc(emp)} · ${N(n)} arquivo(s) · ${N(c.lido)} lido(s)${c.meio ? ' · ' + N(c.meio) + ' IA pendente' : ''}${c.erro ? ' · ' + N(c.erro) + ' com erro' : ''}</small></div><div class="r" style="margin-top:8px"><small></small><button type="button" class="n" data-dsrev>Revisar e ${Docs._e ? 'aplicar' : 'cadastrar'}</button></div>`;
+      $('[data-dsrev]', el).onclick = () => { const p = Docs._pend; Docs._pend = null; el.remove(); p(); };
+      document.title = Docs._tit || document.title; return;
+    }
+    el.className = 'ac-selo';
+    el.innerHTML = `<div class="r"><b>${icon('sync', 'spin')} ${tit}</b><button type="button" class="n" data-dsab>abrir</button></div><div class="r"><small class="d">${esc(emp)}${atual ? ' · ' + esc(atual.file.name) : ''}</small><small class="n">${N(Math.min(feitos + 1, n))} de ${N(n)} · ${pct}%</small></div><div class="bar"><i style="width:${pct}%"></i></div><div class="r"><small class="d">Lidos ${N(c.lido)} · IA pendente ${N(c.meio)} · erro ${N(c.erro)}</small><small class="n">${resta.replace(' restantes', '').replace(' restante', '')}${Docs._parar ? ' · parando…' : ''}</small></div>`;
+    $('[data-dsab]', el).onclick = () => Docs.reabrir();
+    document.title = `(${pct}%) Lendo documentos — ${Docs._tit}`;
   },
   b64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(file); }); },
 
@@ -3820,7 +3853,7 @@ const Docs = {
     /** aviso ao abrir o app */
     async avisar() {
       const N = v => Number(v || 0).toLocaleString('pt-BR');
-      if (!Session.isStaff) return;
+      if (!Session.isStaff || Docs._ini || Docs._pend) return;
       for (const k of ['_nova', ...DB.all('empresas').map(x => x.id)]) {
         const M = await kv.get('jxm:' + k); if (!M || !(M.feitos || []).length) continue;
         const e = k === '_nova' ? null : DB.get('empresas', k);
@@ -3835,7 +3868,8 @@ const Docs = {
     if (!rM) await kv.set('jxm:' + rk, { ini: Date.now(), n: Docs.fila.length, empresa: e ? (e.fantasia || e.razao) : '', feitos: [] }); else { rM.n = Math.max(rM.n || 0, Docs.fila.length); await kv.set('jxm:' + rk, rM); }
     $('#dRet') && ($('#dRet').innerHTML = '');
     Docs._ini = Date.now(); Docs._tit = Docs._tit || document.title.replace(/^\(\d+%\) Lendo documentos — /, ''); Docs.filtro = 'todos'; Docs.fila.forEach(x => { delete x.k; }); ['#drop', '#dRar'].forEach(q => { const el = $(q); if (el) el.hidden = true; });
-    $$('[data-rmf]').forEach(b => b.remove());
+    $$('[data-rmf]').forEach(b => b.remove()); Docs._e = e; Docs._pend = null;
+    $$('#modal footer [data-close]').forEach(b => { b.innerHTML = 'Minimizar'; });
     const planilhas = [], res = [];
     // progresso visível para o resto do escritório (selo no canto da tela de quem estiver no app)
     const tch = 'juntada:' + (e ? e.id : '_nova') + ':' + Tarefa.disp(), tb = { empresa: e ? (e.fantasia || e.razao) : 'nova empresa', titulo: e ? 'Juntada de documentos' : 'Cadastro de empresa pelos documentos', n: Docs.fila.length, i: 0, unid: 'arquivo(s)' };
@@ -3872,11 +3906,13 @@ const Docs = {
       res.push(r); try { await Docs.ret.gravar(rk, Docs.ret.arq(x), r); } catch (_) {}
     }
     Tarefa.api('soltar', tch, { ...tb, i: tb.n, ok: tok }).catch(() => {});
-    Docs.prog(); Docs._ini = 0; document.title = Docs._tit || document.title;
-    UI.closeModal();
-    if (!e) return Docs.novaEmpresa(res, planilhas);
     if (opt.geral) res.forEach(r => r._geral = opt.geral);
-    Docs.finalizar(e, res, planilhas);
+    const seguir = () => { if (!e) return Docs.novaEmpresa(res, planilhas); Docs.finalizar(e, res, planilhas); };
+    const aberta = !!$('#dList');
+    Docs.prog(); Docs._ini = 0; document.title = Docs._tit || document.title;
+    if (aberta) { UI.closeModal(); return seguir(); }
+    // minimizada: não interrompe o que estiver sendo feito — o selo fica verde e a revisão abre quando o usuário pedir
+    Docs._pend = seguir; Docs.selo(); UI.toast('Documentos processados: clique em “Revisar” no selo do canto quando puder.', 'ok', 8000);
   },
   async finalizar(e, res, planilhas) {
     const nao = [], lote = Docs.lote;
@@ -4473,6 +4509,9 @@ const DocGeral = {
   }
 };
 const quemJuntou = (v, r) => { const em = v || r?.updatedBy || ''; if (!em || em === 'local') return '<span class="muted">—</span>'; const nm = Session.user?.email === em && Session.user.nome ? Session.user.nome : em.split('@')[0]; return `<span title="${esc(em)}">${esc(nm)}</span>`; };
+
+// fechar/recarregar a aba durante o processamento: o navegador pergunta antes
+window.addEventListener('beforeunload', ev => { if (Docs._ini || Docs._pend) { ev.preventDefault(); ev.returnValue = ''; } });
 /* =====================================================================
    CONSULTA DE CNPJ (dados públicos da Receita Federal via BrasilAPI)
    ===================================================================== */
@@ -8144,7 +8183,7 @@ const Tarefa = {
     else {
       if (!el) { el = document.createElement('div'); el.id = 'tfSelo'; document.body.appendChild(el); }
       el.className = 'ac-selo tf';
-      el.innerHTML = `<div class="r"><b>${icon('sparkle')} ${esc(Tarefa.quem(t))}</b><button type="button" class="x" data-tfx>×</button></div><div class="r"><small>${esc(t.titulo || 'Auditoria consultiva')} · ${esc(t.empresa || '')}</small><small>${Math.min((t.i || 0) + 1, t.n || 0)} de ${t.n || 0}${t.unid ? ' ' + esc(t.unid) : ''}</small></div><div class="bar"><i style="width:${Math.round((t.i || 0) / (t.n || 1) * 100)}%"></i></div><div class="r"><small>${esc(t.cod || '')}${Tarefa.resta(t) ? ' · ' + Tarefa.resta(t) + ' restante(s)' : ''}${t.parar ? ' · parando…' : ''}</small><span>${t.por === Tarefa.eu && !t.parar && t.chave.startsWith('auditoria:') ? '<button type="button" data-tfpar="' + esc(t.chave) + '">parar</button> ' : ''}<button type="button" data-tfv>ver</button></span></div>`;
+      el.innerHTML = `<div class="r"><b>${icon('sparkle')} ${esc(Tarefa.quem(t))}</b><button type="button" class="x" data-tfx>×</button></div><div class="r"><small class="d" title="${esc((t.titulo || '') + ' · ' + (t.empresa || ''))}">${esc(t.titulo || 'Auditoria consultiva')} · ${esc(t.empresa || '')}</small><small class="n">${Math.min((t.i || 0) + 1, t.n || 0)} de ${t.n || 0}${t.unid ? ' ' + esc(t.unid) : ''}</small></div><div class="bar"><i style="width:${Math.round((t.i || 0) / (t.n || 1) * 100)}%"></i></div><div class="r"><small class="d" title="${esc(t.cod || '')}">${esc(t.cod || '')}${Tarefa.resta(t) ? ' · ' + Tarefa.resta(t) + ' restante(s)' : ''}${t.parar ? ' · parando…' : ''}</small><span class="n">${t.por === Tarefa.eu && !t.parar && t.chave.startsWith('auditoria:') ? '<button type="button" data-tfpar="' + esc(t.chave) + '">parar</button> ' : ''}<button type="button" data-tfv>ver</button></span></div>`;
       $('[data-tfx]', el).onclick = () => { Tarefa._ocultos[t.chave + t.ini] = 1; el.remove(); };
       $('[data-tfv]', el).onclick = () => { const e = DB.get('empresas', t.chave.split(':')[1]); if (!e) return UI.toast(`${t.nome} está cadastrando a empresa a partir dos documentos: ela aparece na lista quando a conferência terminar.`, 'ok', 7000); location.hash = '#/empresa/' + e.id + (t.chave.startsWith('juntada:') ? '/documentos' : ''); if (t.chave.startsWith('auditoria:')) setTimeout(() => Report.dialog(e), 300); };
     }
