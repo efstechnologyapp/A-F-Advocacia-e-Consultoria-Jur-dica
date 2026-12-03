@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.45.1';
+const APP_VERSAO = '1.45.2';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.45.2', data: '03/12/2026', itens: ['Conferência por contrato: o nº de registro da CCT (ex.: PE000707/2024) e os termos aditivos de convenção não viram mais “contrato”; grupos sem o contrato juntado (só aditivos, apostilamentos ou pedidos) vêm desmarcados, e os documentos deles entram como documentos da empresa.'] },
   { numero: '1.45.1', data: '02/12/2026', itens: ['Assistente da convenção coletiva: se a IA não conseguir ler a CCT, o assistente mostra o erro e o botão “Tentar de novo”, em vez de repetir a leitura sozinho sem parar.'] },
   { numero: '1.45.0', data: '02/12/2026', itens: ['Cadastro de empresa pelos documentos sem planilha: no fim, o app junta as leituras da IA por contrato (contrato, aditivos, apostilamentos e pedidos de repactuação) e monta cada contrato no formato da planilha de controle — âmbito, vigência total e atual, valores, postos, CCT, status da repactuação por ano e o histórico dos instrumentos — num quadro único para conferir; “Criar contratos” grava tudo com os documentos ligados.', 'Se vier a planilha de controle junto, ela continua tendo prioridade; “Ver arquivo a arquivo” abre a revisão detalhada.'] },
   { numero: '1.44.1', data: '02/12/2026', itens: ['Alertas da consultoria: cada contrato vencendo ou com vigência expirada mostra o órgão/unidade, o nº do contrato e a empresa.', '“ver” no selo de um cadastro ou juntada de documentos feito em outro aparelho abre, no meio da tela, um resumo do progresso: contagem, barra, arquivo atual, lidos · IA pendente · com erro, tempo restante e último sinal — atualizado sozinho.'] },
@@ -4531,10 +4532,14 @@ window.addEventListener('beforeunload', ev => { if (Docs._ini || Docs._pend) { e
    ===================================================================== */
 const Consolida = {
   /** nº/ano do contrato no texto (aceita 16592/2024, 0221.2024, 013-2025) */
-  num(t) { const m = String(t || '').match(/(?<![\d])(\d{1,6})\s*[-./]\s*(20\d{2})(?!\d)/); return m ? (+m[1]) + '/' + m[2] : ''; },
+  REG: /\b[A-Z]{2}\s*0*\d{4,6}\s*\/\s*20\d{2}\b/gi, // registro de CCT no MTE (PE000707/2024): não é nº de contrato
+  num(t) { const m = String(t || '').replace(Consolida.REG, ' ').match(/(?<![\d])(\d{1,6})\s*[-./]\s*(20\d{2})(?!\d)/); return m ? (+m[1]) + '/' + m[2] : ''; },
   tipo(r) {
     const ia = r.ia || {}, t = (ia.tipo || '') + ' ' + r.nome;
     const doContrato = /apostil|aditivo ao contrato|contrato\s*n|repactu|solicita|pedido|reequil/i.test(r.nome);
+    const reg = s => { Consolida.REG.lastIndex = 0; return Consolida.REG.test(String(s || '')); };
+    if (reg(ia.numeroContrato) && !Consolida.num(ia.numeroContrato)) return 'comum'; // a IA leu o registro da CCT como nº de contrato
+    if (/conven[cç][aã]o|acordo coletivo|termo aditivo [àa] (?:cct|conven)/i.test(ia.tipo || '') || /\b(?:termo aditivo|aditivo)\s+(?:[àa]\s+)?(?:cct|conven)/i.test(r.nome)) return 'comum';
     if (r._comum || TabelaCt.eh(ia) || /conven[cç][aã]o|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b/i.test(ia.tipo || '') || (!doContrato && (/\bcct\b|conven[cç][aã]o|acordo[- _]coletivo|\bata\b|edital/i.test(r.nome) || DocComum.ehComum({ tipo: ia.tipo, arquivo: r.nome })))) return 'comum';
     if (/apostil/i.test(t)) return 'apostil';
     if (/aditivo|rerratif/i.test(t)) return 'aditivo';
@@ -4580,7 +4585,7 @@ const Consolida = {
       docs.forEach(r => { const c = onlyDigits(r.ia?.cnpjTomador); (por[c] || por[cnpjs[0]]).push(r); });
       Object.values(por).forEach(d => grupos.push({ n, docs: d, repetido: true }));
     });
-    const L = grupos.map(Consolida.linha).sort((a, b) => (a.x.ambito + a.x.contratante).localeCompare(b.x.ambito + b.x.contratante, 'pt-BR') || a.n.localeCompare(b.n, 'pt-BR', { numeric: true }));
+    const L = grupos.map(Consolida.linha).sort((a, b) => (b.marcado - a.marcado) || (a.x.ambito + a.x.contratante).localeCompare(b.x.ambito + b.x.contratante, 'pt-BR') || a.n.localeCompare(b.n, 'pt-BR', { numeric: true }));
     return { L, comuns, soltos };
   },
   linha({ n, docs, repetido }) {
@@ -4629,16 +4634,17 @@ const Consolida = {
     const x = { item: '', ambito: amb.ambito, contratante: org || pega('unidade') || '', numero: (base?.ia?.numeroContrato && C.num(base.ia.numeroContrato) === n ? String(base.ia.numeroContrato).trim() : n), objeto: pega('objeto'), vtIni, vtFim, vaIni, vaFim, renovPrev: '', renovEnvio: '',
       valorMensal: vm, valorAnual: va, faturamento: null, cctVigente: cctTxt, sindicato: sind, mesBase: mes ? mes.toUpperCase() : '', contatos: '',
       observacoes: `Montado pelo app a partir de ${docs.length} documento(s) no cadastro da empresa em ${fmtDate(hoje)}.\n` + hist.join('\n'), repact };
-    return { n, docs, base, x, postos, fonte, flags, amar, uf: amb.uf, hist, cnpj: onlyDigits(pega('cnpjTomador')), unidade: pega('unidade'), fiscal: pega('fiscal'), reajuste: reaj, prazo: ia.prazo || '' };
+    const marcado = contratos.length > 0 || lidos.some(r => r._k === 'minuta');
+    return { marcado, n, docs, base, x, postos, fonte, flags, amar, uf: amb.uf, hist, cnpj: onlyDigits(pega('cnpjTomador')), unidade: pega('unidade'), fiscal: pega('fiscal'), reajuste: reaj, prazo: ia.prazo || '' };
   },
 
   abrir(e, res, erros) {
     const { L, comuns, soltos } = Consolida.montar(res), C = Consolida;
-    const ok = L.filter(l => !l.flags.length && !l.amar.length).length, am = L.filter(l => !l.flags.length && l.amar.length).length, rd = L.filter(l => l.flags.length).length;
+    const nM = L.filter(l => l.marcado).length, ok = L.filter(l => l.marcado && !l.flags.length && !l.amar.length).length, am = L.filter(l => l.marcado && !l.flags.length && l.amar.length).length, rd = L.filter(l => l.marcado && l.flags.length).length;
     const st = r => { if (!r) return '<span class="muted">—</span>'; return `<span class="${r.situacao === 'Concedido' ? 'ck' : 'a'}">${esc(r.texto)}</span>`; };
     const anos = [...new Set(L.flatMap(l => l.x.repact.map(r => r.ano)))].sort().slice(-3);
     const row = (l, i) => { const x = l.x, cls = l.flags.length ? 'Lr' : l.amar.length ? 'La' : 'Lok';
-      return `<tr class="${cls}"><td><label><input type="checkbox" data-cq="${i}" checked> <b>${esc(x.numero)}</b></label></td>
+      return `<tr class="${cls}"><td><label><input type="checkbox" data-cq="${i}" ${l.marcado ? 'checked' : ''}> <b>${esc(x.numero)}</b></label></td>
         <td><b>${esc(x.contratante || '—')}</b><small>${esc(x.ambito)}${l.unidade && norm(l.unidade) !== norm(x.contratante) ? ' · ' + esc(l.unidade) : ''}</small></td>
         <td>${x.vtIni ? fmtDate(x.vtIni) : '—'} → ${x.vtFim ? fmtDate(x.vtFim) : '<span class="muted">?</span>'}</td>
         <td class="${l.flags.some(f => /vencida/.test(f)) ? 'r' : ''}">${x.vaIni ? fmtDate(x.vaIni) : '?'} → ${x.vaFim ? fmtDate(x.vaFim) : '?'}${l.fonte.va ? `<small>fonte: ${esc(l.fonte.va)}</small>` : ''}</td>
@@ -4652,12 +4658,13 @@ const Consolida = {
     const opts = `<option value="">Documento da empresa (sem contrato)</option>${L.map((l, i) => `<option value="${i}">${esc(l.n)} · ${esc((l.x.contratante || '').slice(0, 45))}</option>`).join('')}`;
     const m = UI.modal({ title: 'Conferir contratos identificados nos documentos', sub: `${esc(e.fantasia || e.razao)} · ${res.length} arquivo(s) lido(s) → ${L.length} contrato(s)`, wide: true, body: `
       ${erros.length ? `<div class="notice">${icon('alert')}<div>${erros.length} arquivo(s) com erro ficaram de fora: ${erros.slice(0, 6).map(r => esc(r.nome)).join(' · ')}${erros.length > 6 ? ' …' : ''}</div></div>` : ''}
-      <div class="cq-sum"><span><b>${L.length}</b>contratos</span><span class="ck"><b>${ok}</b>completos</span><span class="a"><b>${am}</b>com campo a confirmar</span><span class="r"><b>${rd}</b>com pendência</span><span><b>${comuns.length}</b>documentos comuns (CCTs, atas, editais)</span><span><b>${soltos.length}</b>sem contrato</span></div>
+      <div class="cq-sum"><span><b>${nM}</b>com o contrato juntado (marcados)</span><span class="muted"><b>${L.length - nM}</b>grupos sem o contrato (desmarcados)</span><span class="ck"><b>${ok}</b>completos</span><span class="a"><b>${am}</b>com campo a confirmar</span><span class="r"><b>${rd}</b>com pendência</span><span><b>${comuns.length}</b>documentos comuns (CCTs, atas, editais)</span><span><b>${soltos.length}</b>sem contrato</span></div>
       <div class="cq-wrap"><table class="cq"><thead><tr><th>Contrato</th><th>Contratante</th><th>Vigência total</th><th>Vigência atual</th><th>Valor mensal</th><th>Postos</th><th>CCT</th>${anos.map(a => `<th>CCT ${a}</th>`).join('')}<th>Docs</th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>
+      <p class="muted small" style="margin:8px 0 0">Desmarcados: números que aparecem só em aditivos, apostilamentos ou pedidos, sem o contrato juntado. Marque os que forem contratos de verdade; os documentos dos que ficarem desmarcados entram como documentos da empresa.</p>
       ${soltos.length ? `<details class="cq-sem" open><summary><b>${soltos.length} documento(s) sem nº de contrato identificado</b> — escolha o contrato ou deixe como documento da empresa</summary><table class="mini">${soltos.map((r, i) => `<tr><td>${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.nome)}</a>` : esc(r.nome)}<br><small class="muted">${esc(r.ia?.tipo || 'não lido')}</small></td><td><select data-cqs="${i}">${opts}</select></td></tr>`).join('')}</table></details>` : ''}
       ${comuns.length ? `<details class="cq-sem"><summary><b>${comuns.length} documento(s) comum(ns)</b> (CCTs, atas, editais): entram como documentos da empresa; a abrangência de cada CCT é conferida depois, como hoje</summary><p class="small">${comuns.map(r => esc(r.nome)).join(' · ')}</p></details>` : ''}
       <p class="muted small" style="margin-top:10px">Cada contrato é criado com os dados acima, o histórico dos instrumentos nas observações, os postos e as obrigações do contrato e todos os documentos ligados. Faturamento mensal e contatos ficam em branco (não constam dos documentos). Corrija depois pelo cadastro do contrato, se precisar.</p>`,
-      foot: `<span class="muted small">Desmarque um contrato para não criá-lo agora</span><span class="sp"></span><button class="btn ghost" id="cqArq">Ver arquivo a arquivo</button><button class="btn primary" id="cqOk">${icon('check')} Criar ${L.length} contrato(s)</button>` });
+      foot: `<span class="muted small">Desmarque um contrato para não criá-lo agora</span><span class="sp"></span><button class="btn ghost" id="cqArq">Ver arquivo a arquivo</button><button class="btn primary" id="cqOk">${icon('check')} Criar ${nM} contrato(s)</button>` });
     m.classList.add('cq-modal');
     $$('[data-cqd]', m).forEach(b => b.onclick = () => { const t = $(`[data-cqh="${b.dataset.cqd}"]`, m); t.hidden = !t.hidden; });
     const conta = () => { const n = $$('[data-cq]:checked', m).length; $('#cqOk', m).innerHTML = `${icon('check')} Criar ${n} contrato(s)`; };
