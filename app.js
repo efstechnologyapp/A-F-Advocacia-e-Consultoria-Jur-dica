@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.48.6';
+const APP_VERSAO = '1.49.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.0', data: '03/12/2026', itens: ['Publicação do extrato: o app procura sozinho no PNCP os contratos cuja vigência conta da publicação; achou, registra a data, a vigência e o link oficial. Os não achados ficam em “Publicações pendentes” (aba Contratos e ficha do contrato), com o diário oficial provável, o botão de copiar o nº e “Juntar”.'] },
   { numero: '1.48.6', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita o nº de registro da convenção (na proposta, aditivo ou apostilamento) vem marcado, mesmo quando o cadastro não traz a cidade (ex.: órgãos estaduais).'] },
   { numero: '1.48.5', data: '03/12/2026', itens: ['Juntada de convenção, ata, edital ou outro documento geral: o cartão da revisão mostra só o resumo (tipo, CCT, vigência), sem os campos de contrato, postos e obrigações; a convenção é gravada com o tipo “Convenção coletiva de trabalho”.'] },
   { numero: '1.48.4', data: '03/12/2026', itens: ['Assistente da CCT vencida: só sugere os contratos vigentes no período da convenção; os iniciados depois do fim dela (ou encerrados antes do início) vêm desmarcados, com o motivo.'] },
@@ -1105,6 +1106,7 @@ function segBar(parts) {
    Componentes de interface: ícones, avisos, janelas, formulários, tabelas
    ===================================================================== */
 const ICONS = {
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
   scale: '<path d="M12 3v18"/><path d="M5 21h14"/><path d="M3 7h18"/><path d="m6 7-3 7a3 3 0 0 0 6 0Z"/><path d="m18 7-3 7a3 3 0 0 0 6 0Z"/>',
   gavel: '<path d="m14 13-7.5 7.5a2.1 2.1 0 0 1-3-3L11 10"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/>',
@@ -2581,7 +2583,8 @@ const Consult = {
     const gaps = rows.reduce((s, r) => s + sc.fields.filter(f => isGap(r[f.k])).length, 0);
     host.innerHTML = `${coll === 'indicadores' ? `<div class="notice soft">${icon('chart')}<div>Lance mês a mês a receita, custos, folha, tributos (INSS, FGTS, ISS, federais) e a movimentação de pessoal. Esses dados alimentam os gráficos do <b>Painel</b> e do relatório.</div></div>` : ''}
       ${gaps ? `<div class="notice warn">${icon('alert')}<div><b>${gaps} campo(s) “não identificado no contrato”</b> nesta aba — lacunas documentais que reduzem o índice de completude. Clique no registro para completar quando o documento for obtido.</div></div>` : ''}
-      ${coll === 'documentos' ? CctSec.linkHtml(e) + DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}<section class="card flush" id="dt"></section>`;
+      ${coll === 'documentos' ? CctSec.linkHtml(e) + DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}${coll === 'contratos' ? `<div id="pbWrap">${Publica.listaHtml(e)}</div>` : ''}<section class="card flush" id="dt"></section>`;
+    if (coll === 'contratos') { const w = $('#pbWrap', host); Publica.bind(w, e); Publica.auto(e, () => { if (w.isConnected) w.innerHTML = Publica.listaHtml(e); }).catch(() => {}); }
     if (coll === 'documentos') Consult.bindConferencia(host, e);
     $$('[data-dcom]', host).forEach(b => b.onclick = () => DocComum.definir(e, DB.get('documentos', b.dataset.dcom)));
     $$('[data-dgver]', host).forEach(b => b.onclick = () => DocGeral.ver(e, DB.get('documentos', b.dataset.dgver)));
@@ -2783,7 +2786,7 @@ const Consult = {
     const m = UI.modal({
       title: `${c.codigo} · ${c.unidade || c.grupo || ''}`, sub: esc(c.tomador || ''), wide: true,
       body: `<div class="kpis xs ac-kp">${AuditCons.vigKpi(c)}${AuditCons.reajKpi(c)}${(X => kpi('Valor mensal', X.v !== null ? fmtMoneyShort(X.v) : '—', X.v === null ? 'não identificado' : '').replace(/<\/div>\s*$/, AuditCons.fonteHtml(X) + '</div>'))(AuditCons.valor(c))}${(pa => kpi('Postos contratados', postos || pa || '—', custoPrev ? 'custo previsto ' + fmtMoneyShort(custoPrev) : !postos && pa ? 'segundo o contrato (IA)' : ''))((c.auditoria?.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0))}${kpi('Completude do cadastro', fmtPct(compl), filled + ' de ' + SCHEMAS.contratos.fields.length + ' campos', compl < .6 ? 'warn' : '')}</div>${AuditCons.barraHtml(c)}
-      ${Consult.arquivosHtml(e, c, dc)}${(R => R.ok ? '' : `<div class="notice warn" style="margin-top:8px">${icon('alert')}<div><b>Convenção coletiva:</b> ${esc(R.txt)} ${R.cit && R.cit.length && R.sit === 'falta' ? CctSec.mteBtn(R.cit[0]) : ''} <a href="#/empresa/${e.id}/ccts" class="link small">ver a aba CCTs</a></div></div>`)(Controle.cctRef(c))}
+      ${Publica.fichaHtml(e, c)}${Consult.arquivosHtml(e, c, dc)}${(R => R.ok ? '' : `<div class="notice warn" style="margin-top:8px">${icon('alert')}<div><b>Convenção coletiva:</b> ${esc(R.txt)} ${R.cit && R.cit.length && R.sit === 'falta' ? CctSec.mteBtn(R.cit[0]) : ''} <a href="#/empresa/${e.id}/ccts" class="link small">ver a aba CCTs</a></div></div>`)(Controle.cctRef(c))}
       ${Consult.controleHtml(c)}
       <div class="detail-grid">${SCHEMAS.contratos.fields.filter(f => !['codigo'].includes(f.k)).map(f => `<div class="${f.type === 'long' ? 'full' : ''}"><span class="lbl">${esc(f.label)}</span>${f.type === 'long' && c[f.k] && !isGap(c[f.k]) ? esc(c[f.k]) : UI.cell(f, c[f.k])}</div>`).join('')}</div>
       ${mini('Achados e plano de ação', 'achados', ac, ['codigo', 'area', 'achado', 'risco', 'status'])}
@@ -2799,6 +2802,7 @@ const Consult = {
       foot: `<button class="btn ghost danger-text" id="cDel">${icon('trash')} Excluir</button><span class="sp"></span><button class="btn ghost" id="svRel">${icon('printer')} Relatório do contrato</button><button class="btn ghost" id="cAch">${icon('alert')} Registrar achado</button><button class="btn primary" id="cEd">${icon('edit')} Editar contrato</button>`
     });
     AuditCons.bindCard(m, e, c, volta);
+    Publica.bind(m, e, volta);
     $('#cEd', m).onclick = () => UI.editRecord('contratos', c, { ctx: { empresaId: e.id }, voltar: volta });
     $('#cJunt', m)?.addEventListener('click', () => { UI.closeModal(); Docs.open(e); });
     $$('[data-dcont]', m).forEach(b => b.onclick = () => Consult.conteudoDoc(e, c, DB.get('documentos', b.dataset.dcont)));
@@ -4861,6 +4865,195 @@ const Consolida = {
     UI.closeModal();
     UI.toast(`Criados ${S.contratos.length} contrato(s) com ${S.documentos.length} documento(s), ${S.maoDeObra.length} posto(s) e ${S.obrigacoes.length} obrigação(ões).`, 'ok', 9000);
     App.render(); setTimeout(() => Consult.posJuntada(e), 400);
+  }
+};
+/* =====================================================================
+   PUBLICAÇÃO DO EXTRATO — contratos cuja vigência conta da publicação
+   • procura sozinho no PNCP (API pública de consulta, contratos da Lei 14.133);
+     achou → registra a publicação no contrato (data, vigência e link oficial);
+   • não achou → lista com o diário oficial provável (link direto para o PDF
+     do dia, quando o diário tem endereço previsível) e o botão Juntar.
+   ===================================================================== */
+const Publica = {
+  API: 'https://pncp.gov.br/api/consulta/v1/contratos',
+  rodando: {},
+  /** contrato com a publicação do extrato pendente */
+  pend(c) {
+    if (c.publicacao) return false;
+    const P = AuditCons.docPend(c);
+    return !!(P && !P.juntado && /^extrato|publica[cç][aã]o do/i.test(P.doc) && !/ordem de servi/i.test(P.doc));
+  },
+  lista: e => empRecs('contratos', e.id).filter(Publica.pend).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })),
+  estado: () => DB.get('config', 'pncp') || { id: 'pncp', chk: {} },
+  chk: c => (Publica.estado().chk || {})[c.id] || null,
+  iso(s) { s = String(s || ''); if (isISO(s.slice(0, 10))) return s.slice(0, 10); const m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; },
+  assinatura: c => Publica.iso(c.auditoria?.vigencia?.assinatura) || '',
+  numero: c => String(c.auditoria?.identificacao?.numeroContrato || c.numero || '').trim(),
+  /** "Contrato nº 026/2024" → { n: '26', a: '2024' } */
+  nAno(t) { const m = String(t || '').match(/(\d{1,7})\s*[\/.-]\s*((?:19|20)\d{2})\b/) || String(t || '').match(/(\d{1,7})/); return m ? { n: String(+m[1]), a: m[2] || '' } : null; },
+  cnpjOrgao: c => [c.cnpjTomador, c.auditoria?.identificacao?.cnpjOrgao].map(onlyDigits).find(x => x.length === 14) || '',
+  esfera(c) {
+    const t = norm([c.ambito, c.tomador, c.unidade, c.grupo].filter(Boolean).join(' '));
+    if (/governo federal|federal|uniao\b|tribunal regional|justica do trabalho|secao judiciaria|instituto federal|ministerio|ebserh|inss\b|ibama/.test(t)) return 'fed';
+    if (/prefeitura|municipio|municipal|camara municipal/.test(t) || cidadeDe(c)) return 'mun';
+    return 'est';
+  },
+  dia: (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); if (d.getDay() === 0) d.setDate(d.getDate() + (n < 0 ? -1 : 1)); return d.toISOString().slice(0, 10); },
+  MESES: ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
+  /** diário provável: { nome, url, data (quando o PDF é do dia), dia: navegável } */
+  diario(c, data) {
+    const uf = DocComum.ufContrato(c), es = Publica.esfera(c), num = Publica.numero(c), cid = norm(cidadeDe(c) || ''), [y, mo, d] = (data || '').split('-');
+    const google = nome => ({ nome, url: 'https://www.google.com/search?q=' + encodeURIComponent(`"${num}" extrato contrato ${c.tomador || ''}`) });
+    if (es === 'fed') return { nome: 'DOU', url: 'https://www.in.gov.br/consulta/-/buscar/dou?q=' + encodeURIComponent(`"${num}"`) + '&s=todos&exactDate=all&sortType=0' };
+    if (es === 'mun') {
+      if (/recife/.test(cid) || /\brecife\b/.test(norm(c.tomador || ''))) return { nome: 'Diário do Recife', url: 'https://dome.recife.pe.gov.br/dome/' };
+      if (uf === 'PE') return { nome: 'Diário dos Municípios (AMUPE)', url: 'https://www.diariomunicipal.com.br/amupe/' };
+      if (uf === 'PB') return { nome: 'Diário dos Municípios (FAMUP)', url: 'https://www.diariomunicipal.com.br/famup/' };
+      return google('Diário municipal (busca)');
+    }
+    if (uf === 'PE' && data) return { nome: 'DOE-PE', data, dia: 1, url: `https://cepebr-prod.s3.amazonaws.com/1/cadernos/${y}/${y}${mo}${d}/1-PoderExecutivo/PoderExecutivo(${y}${mo}${d}).pdf` };
+    if (uf === 'PB' && data) return { nome: 'DOE-PB', data, dia: 1, url: `https://auniao.pb.gov.br/servicos/doe/${y === '2025' ? '2025-1' : y}/${Publica.MESES[+mo - 1]}/diario-oficial-${d}-${mo}-${y}-portal.pdf` };
+    return google(`Diário Oficial${uf ? ' ' + uf : ''} (busca)`);
+  },
+  /* ---------------- consulta ao PNCP ---------------- */
+  async pagina(params) {
+    const qs = new URLSearchParams(params).toString();
+    let r;
+    try { r = await fetch(Publica.API + '?' + qs, { headers: { Accept: 'application/json' }, cache: 'no-store' }); }
+    catch (e) { if (!Session.remote) throw new Error('sem acesso ao PNCP'); return await apiT('pncp', { params }, 90000); } // CORS/rede: pelo servidor
+    if (r.status === 204) return { data: [] };
+    if (r.ok) return await r.json();
+    if (r.status === 429) { await sleep(8000); return Publica.pagina(params); }
+    throw new Error('o PNCP respondeu ' + r.status);
+  },
+  /** procura o contrato no PNCP; devolve o registro ou null */
+  async buscar(e, c) {
+    const org = Publica.cnpjOrgao(c), ass = Publica.assinatura(c) || (isISO(c.inicio) ? c.inicio : ''), forn = onlyDigits(e.cnpj).slice(0, 8), nA = Publica.nAno(Publica.numero(c));
+    if (!org) return { motivo: 'sem o CNPJ do órgão no cadastro' };
+    if (!ass) return { motivo: 'sem a data de assinatura' };
+    if (ass < '2021-04-01') return { motivo: 'contrato anterior à Lei 14.133 — não fica no PNCP' };
+    const fim = [Publica.dia(ass, 180), todayISO()].sort()[0], ymd = s => s.replace(/-/g, '');
+    for (let pag = 1; pag <= 10; pag++) {
+      const j = await Publica.pagina({ dataInicial: ymd(Publica.dia(ass, -3)), dataFinal: ymd(fim), cnpjOrgao: org, pagina: pag, tamanhoPagina: 500 });
+      const l = j.data || [];
+      const ach = l.find(x => (!forn || onlyDigits(x.niFornecedor).slice(0, 8) === forn) && (() => {
+        const b = Publica.nAno(x.numeroContratoEmpenho);
+        if (nA && b && b.n === nA.n && (!nA.a || !b.a || b.a === nA.a || String(x.anoContrato) === nA.a)) return true;
+        return Publica.iso(x.dataAssinatura) === ass;
+      })());
+      if (ach) return { reg: ach };
+      if (!(j.paginasRestantes > 0)) break;
+    }
+    return { motivo: 'não está no PNCP' };
+  },
+  linkPncp: x => { const m = String(x.numeroControlePNCP || '').match(/^(\d{14})-\d-(\d+)\/(\d{4})$/); return m ? `https://pncp.gov.br/app/contratos/${m[1]}/${m[3]}/${+m[2]}` : 'https://pncp.gov.br/app/contratos'; },
+  /** registra a publicação no contrato e o documento (link) na aba Documentos */
+  async registrar(e, c, pb, doc) {
+    pb = { ...pb, inicio: isISO(pb.inicio) ? pb.inicio : pb.data };
+    const fc = isISO(pb.fim) ? null : AuditCons.fimCalc({ ...c, inicio: pb.inicio, auditoria: { ...(c.auditoria || {}), vigencia: { ...(c.auditoria?.vigencia || {}), inicio: pb.inicio } } });
+    const pub = { ...pb, fim: isISO(pb.fim) ? pb.fim : fc?.fim || '', em: new Date().toISOString(), por: Session.user?.email || '' };
+    await DB.save('contratos', { ...DB.get('contratos', c.id), publicacao: pub });
+    await DB.save('documentos', { id: uid('dc'), empresaId: e.id, contrato: c.codigo, tipo: 'Extrato de publicação do contrato', arquivo: doc.arquivo, link: doc.link || '', origem: pub.fonte, createdAt: new Date().toISOString(), ...(doc.extra || {}) });
+  },
+  /** consulta automática: os pendentes não consultados hoje, um por vez, em segundo plano */
+  async auto(e, aoMudar) {
+    if (Publica.rodando[e.id] || !navigator.onLine) return;
+    const hoje = todayISO(), fila = Publica.lista(e).filter(c => { const k = Publica.chk(c); return !k || k.dia !== hoje || (k.erro && Date.now() - new Date(k.em) > 30 * 6e4); }); // erro: tenta de novo em 30 min
+    if (!fila.length) return;
+    Publica.rodando[e.id] = { tot: fila.length, i: 0, achou: 0 };
+    const st = Publica.estado(), chk = { ...(st.chk || {}) };
+    try {
+      for (const c of fila) {
+        Publica.rodando[e.id].i++; Publica.rodando[e.id].atual = c.id; aoMudar && aoMudar();
+        let r; try { r = await Publica.buscar(e, c); } catch (err) { r = { motivo: 'erro: ' + err.message, erro: 1 }; }
+        if (r.reg) {
+          const x = r.reg, ctrl = x.numeroControlePNCP || '';
+          await Publica.registrar(e, c, { fonte: 'PNCP', data: Publica.iso(x.dataPublicacaoPncp), inicio: Publica.iso(x.dataVigenciaInicio), fim: Publica.iso(x.dataVigenciaFim), assinatura: Publica.iso(x.dataAssinatura), controle: ctrl, link: Publica.linkPncp(x), ref: 'PNCP ' + ctrl },
+            { arquivo: `PNCP ${ctrl} — ${x.numeroContratoEmpenho || ''}`.trim(), link: Publica.linkPncp(x) });
+          Publica.rodando[e.id].achou++; (Publica.rodando[e.id].novos = Publica.rodando[e.id].novos || []).push(c.id);
+        }
+        chk[c.id] = { dia: hoje, em: new Date().toISOString(), achou: !!r.reg, motivo: r.motivo || '', ...(r.erro ? { erro: 1 } : {}) };
+        await sleep(250);
+      }
+      await DB.save('config', { ...st, id: 'pncp', chk, ultima: new Date().toISOString() });
+    } finally { const R = Publica.rodando[e.id]; delete Publica.rodando[e.id]; Publica.ultimo = { e: e.id, ...R, em: new Date().toISOString() }; aoMudar && aoMudar(); }
+  },
+  /* ---------------- tela ---------------- */
+  copyBtn: t => `<button class="pb-cp" type="button" data-pbcp="${esc(t)}" title="Copiar o nº">${icon('copy')}</button>`,
+  diarioHtml(c, data) {
+    const D = Publica.diario(c, data);
+    return `<span class="pb-dia" data-pbdia="${c.id}" data-d="${esc(data || '')}">${D.dia ? `<button class="pb-ar" type="button" data-pbnav="-1" title="Dia anterior">‹</button>` : ''}<a href="${esc(D.url)}" target="_blank" rel="noopener">${esc(D.nome)}${D.data ? ' · ' + fmtDate(D.data) : ''}</a>${D.dia ? `<button class="pb-ar" type="button" data-pbnav="1" title="Dia seguinte">›</button>` : ''}</span>`;
+  },
+  dataIni: c => { const a = Publica.assinatura(c); return a ? Publica.dia(a, 1) : ''; },
+  quando: k => k ? (k.dia === todayISO() ? 'hoje, ' + new Date(k.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'em ' + fmtDate(k.dia)) : '',
+  LEG: `<div class="pb-leg"><b>Automático:</b> o app procura sozinho no <b>PNCP</b> (contratos da Lei 14.133). Achou → registra e sai da lista.<br><b>Manual</b> (não achados): copie o nº ${icon('copy')} ▸ abra o diário ▸ ache o extrato (Ctrl+F) ▸ baixe e clique em <b>Juntar</b>. ‹ › muda o dia.</div>`,
+  /** card da aba Contratos */
+  listaHtml(e) {
+    const L = Publica.lista(e), R = Publica.rodando[e.id], U = Publica.ultimo && Publica.ultimo.e === e.id ? Publica.ultimo : null;
+    if (!L.length && !R && !(U && U.achou)) return '';
+    const novos = new Set((R || U)?.novos || []);
+    const lin = c => { const k = Publica.chk(c), cur = R && R.atual === c.id, fila = R && !cur && !(k && k.dia === todayISO());
+      return `<tr><td>${esc(comUF(c.tomador || tomadorBase(c), c))}</td><td class="nw"><b>${esc(c.codigo)}</b> · ${esc(Publica.numero(c) || '—')}${Publica.numero(c) ? Publica.copyBtn(Publica.numero(c)) : ''}</td><td>${Publica.assinatura(c) ? fmtDate(Publica.assinatura(c)) : '—'}</td>
+        <td>${cur ? '<span class="pb-spin"></span><small class="muted">consultando PNCP…</small>' : fila ? '<small class="muted">na fila do PNCP</small>' : Publica.diarioHtml(c, Publica.dataIni(c)) + (k && k.motivo && !/não está/.test(k.motivo) ? `<small class="muted pb-mot">PNCP: ${esc(k.motivo)}${k.erro ? ' (nova tentativa em 30 min)' : ''}</small>` : '')}</td>
+        <td class="r">${cur || fila ? '' : `<button class="btn ghost sm" data-pbj="${c.id}">${icon('upload')} Juntar</button>`}</td></tr>`; };
+    const ok = [...novos].map(id => DB.get('contratos', id)).filter(Boolean).map(c => `<tr class="pb-ok"><td>${esc(comUF(c.tomador || tomadorBase(c), c))}</td><td class="nw"><b>${esc(c.codigo)}</b> · ${esc(Publica.numero(c))}</td><td>${Publica.assinatura(c) ? fmtDate(Publica.assinatura(c)) : '—'}</td><td colspan="2"><b>✓ Encontrado no PNCP</b> · publicado em ${fmtDate(c.publicacao?.data)}</td></tr>`).join('');
+    const ks = L.map(Publica.chk).filter(Boolean), ult = ks.sort((a, b) => String(b.em).localeCompare(String(a.em)))[0];
+    const faixa = R ? `<div class="pb-st"><span class="pb-spin"></span><b>Consultando o PNCP…</b> ${R.i} de ${R.tot}<span class="pb-bar"><i style="width:${Math.round(100 * R.i / R.tot)}%"></i></span><small>pode continuar usando o app</small></div>`
+      : U && U.achou ? `<div class="pb-st ok">✓ <b>PNCP consultado ${Publica.quando({ dia: todayISO(), em: U.em })}</b> · ${U.achou} publicação(ões) encontrada(s) e registrada(s) automaticamente${L.length ? ` · ${L.length === 1 ? 'o contrato abaixo não foi achado' : `os ${L.length} abaixo não foram achados`} no PNCP (nova consulta amanhã)` : ''}</div>`
+      : ult ? `<div class="pb-st ok">✓ <b>PNCP consultado ${Publica.quando(ult)}</b> · ${L.length === 1 ? 'o contrato abaixo não foi achado' : `os ${L.length} abaixo não foram achados`} no PNCP (nova consulta amanhã)</div>` : '';
+    return `<section class="cs-box pb-box" id="pbBox"><div class="pb-hd"><h3>${icon('file')} Publicações pendentes</h3>${L.length ? `<span class="pill critical">${L.length}</span>` : ''}</div>
+      <p class="muted small" style="margin:2px 0 8px">Contratos que só valem a partir da publicação do extrato, ainda não juntada.</p>${Publica.LEG}${faixa}
+      ${L.length || ok ? `<div class="table-wrap"><table class="mini pb-t"><thead><tr><th>Órgão</th><th>Contrato</th><th>Assinado em</th><th>Diário</th><th></th></tr></thead><tbody>${ok}${L.map(lin).join('')}</tbody></table></div>` : ''}</section>`;
+  },
+  /** faixa da ficha do contrato */
+  fichaHtml(e, c) {
+    const pb = c.publicacao;
+    if (pb) return `<section class="cs-box pb-box"><div class="pb-hd"><h3>${icon('file')} Publicação do extrato</h3><span class="pill good">confirmada</span></div>
+      <p class="muted small" style="margin:2px 0 8px">${pb.fonte === 'PNCP' ? 'Encontrada automaticamente no PNCP e registrada como prova.' : 'Juntada manualmente.'} As datas de vigência agora estão confirmadas.</p>
+      <div class="pb-row ok"><span><span class="badge">${esc(pb.fonte || 'Diário')}</span> <span class="muted">Publicado em</span> ${pb.data ? fmtDate(pb.data) : '—'}</span>${pb.inicio || pb.fim ? `<span><span class="muted">Vigência</span> ${pb.inicio ? fmtDate(pb.inicio) : '?'} a ${pb.fim ? fmtDate(pb.fim) : '?'} <b style="color:var(--good)">✓</b></span>` : ''}${pb.link ? `<a href="${esc(pb.link)}" target="_blank" rel="noopener" class="link">${pb.fonte === 'PNCP' ? 'Ver no PNCP' : 'Ver a publicação'}</a>` : ''}<button class="link small pb-desf" data-pbdesf="${c.id}">desfazer</button></div></section>`;
+    if (!Publica.pend(c)) return '';
+    const k = Publica.chk(c), num = Publica.numero(c), R = Publica.rodando[e.id];
+    return `<section class="cs-box pb-box"><div class="pb-hd"><h3>${icon('file')} Publicação do extrato</h3><span class="pill warning">pendente</span></div>
+      <p class="muted small" style="margin:2px 0 8px">A vigência só começa com a publicação do extrato${(V => V.marco?.ref ? ' (' + esc(V.marco.ref) + ')' : '')(AuditCons.vig(c))}. ${R ? 'Consultando o PNCP agora…' : k ? `PNCP consultado ${Publica.quando(k)}: ${esc(k.motivo || 'não encontrada')} — procure no diário.` : 'Sem ela, as datas do contrato não são confirmadas.'}</p>
+      <div class="pb-leg"><b>Como fazer:</b> copie o nº ${icon('copy')} ▸ abra o diário ▸ ache o extrato (Ctrl+F) ▸ baixe e clique em <b>Juntar</b>.</div>
+      <div class="pb-row"><span><span class="muted">Contrato</span> <b>${esc(num || '—')}</b>${num ? Publica.copyBtn(num) : ''}</span><span><span class="muted">Assinado em</span> ${Publica.assinatura(c) ? fmtDate(Publica.assinatura(c)) : '—'}</span><span><span class="muted">Diário</span> ${Publica.diarioHtml(c, Publica.dataIni(c))}</span><button class="btn ghost sm" style="margin-left:auto" data-pbj="${c.id}">${icon('upload')} Juntar a publicação</button></div></section>`;
+  },
+  /** cópia, navegação de dias, juntar, desfazer */
+  bind(host, e, volta) {
+    host.addEventListener('click', async ev => {
+      const cp = ev.target.closest('[data-pbcp]'), nv = ev.target.closest('[data-pbnav]'), j = ev.target.closest('[data-pbj]'), df = ev.target.closest('[data-pbdesf]');
+      if (cp) { ev.preventDefault(); ev.stopPropagation(); try { await navigator.clipboard.writeText(cp.dataset.pbcp); } catch (_) {}
+        cp.classList.add('ok'); cp.innerHTML = icon('check') + '<small>copiado</small>'; setTimeout(() => { cp.classList.remove('ok'); cp.innerHTML = icon('copy'); }, 2000); return; }
+      if (nv) { ev.preventDefault(); ev.stopPropagation(); const w = nv.closest('[data-pbdia]'), c = DB.get('contratos', w.dataset.pbdia); if (!c) return;
+        w.outerHTML = Publica.diarioHtml(c, Publica.dia(w.dataset.d, +nv.dataset.pbnav)); return; }
+      if (j) { ev.preventDefault(); ev.stopPropagation(); const c = DB.get('contratos', j.dataset.pbj), w = host.querySelector(`[data-pbdia="${j.dataset.pbj}"]`); c && Publica.juntar(e, c, w?.dataset.d || Publica.dataIni(c), volta); return; }
+      if (df) { ev.preventDefault(); ev.stopPropagation(); const c = DB.get('contratos', df.dataset.pbdesf); if (!c || !await UI.confirm('Desfazer o registro da publicação deste contrato? Ele volta para a lista de pendentes.', 'Desfazer')) return;
+        const { publicacao, ...resto } = c; await DB.save('contratos', resto);
+        const st = Publica.estado(), chk = { ...(st.chk || {}) }; chk[c.id] = { dia: todayISO(), em: new Date().toISOString(), achou: false, motivo: 'registro desfeito' }; await DB.save('config', { ...st, id: 'pncp', chk });
+        UI.toast('Publicação desfeita.'); volta ? volta() : App.render(); }
+    });
+  },
+  /** juntada manual: arquivo (ou link) + data da publicação */
+  juntar(e, c, data, volta) {
+    const m = UI.modal({ title: 'Juntar a publicação do extrato', sub: esc(`${c.codigo} · ${Publica.numero(c)} · ${tomadorBase(c)}`),
+      body: `<div class="form-grid"><div class="fld"><label>Data da publicação</label><input type="date" id="pbData" value="${esc(data || '')}"></div>
+        <div class="fld"><label>Arquivo do diário (PDF ou imagem da página)</label><input type="file" id="pbArq" accept=".pdf,.png,.jpg,.jpeg"></div>
+        <div class="fld full"><label>ou o link da publicação</label><input type="url" id="pbLink" placeholder="https://…" value=""></div></div>
+        <p class="muted small">A vigência passa a contar desta data${AuditCons.fimCalc({ ...c, inicio: data || todayISO() }) ? ` (término calculado pelo prazo do contrato)` : ''}. Dá para corrigir depois na ficha do contrato.</p>`,
+      foot: `<span class="sp"></span><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="pbOk">${icon('check')} Juntar</button>` });
+    $('#pbOk', m).onclick = async () => {
+      const dt = $('#pbData', m).value, f = $('#pbArq', m).files[0], lk = $('#pbLink', m).value.trim(), b = $('#pbOk', m);
+      if (!isISO(dt)) return UI.toast('Informe a data da publicação.', 'warn');
+      if (!f && !lk) return UI.toast('Anexe o arquivo ou cole o link.', 'warn');
+      b.disabled = true; b.textContent = 'Juntando…';
+      try {
+        let link = lk, arquivo = f ? f.name : 'Publicação — ' + lk;
+        if (f) { if (Session.remote && Escritorio.conectado) { const up = await juntarELer({ empresaKey: e.id, empresa: e.fantasia || e.razao, nome: f.name, mime: f.type || 'application/pdf', base64: await Docs.b64(f), ler: false }); link = up.url; } }
+        const D = Publica.diario(c, dt);
+        await Publica.registrar(e, c, { fonte: /busca|munic/i.test(D.nome) ? 'Diário' : D.nome, data: dt, inicio: dt, link: link || '', ref: (/busca|munic/i.test(D.nome) ? 'publicação' : D.nome) + ' de ' + fmtDate(dt) }, { arquivo, link });
+        UI.closeModal(); UI.toast('Publicação juntada.'); volta ? volta() : App.render();
+      } catch (err) { UI.toast('Não consegui juntar: ' + err.message, 'bad', 7000); b.disabled = false; b.textContent = 'Juntar'; }
+    };
   }
 };
 /* =====================================================================
@@ -7872,9 +8065,16 @@ const AuditCons = {
   sn: v => { const t = String(v || '').trim(); return /^sim/i.test(t) ? 'sim' : /^n[ãa]o\b(?! ident)/i.test(t) && !/identific/i.test(t) ? 'nao' : 'ni'; },
   pillSN: v => { const k = AuditCons.sn(v); return `<span class="ac-sn ${k}">${k === 'sim' ? 'Sim' : k === 'nao' ? 'Não' : 'Não identificado'}</span>`; },
   t: x => x === null || x === undefined || x === '' ? AuditCons.NI : String(x),
+  /** vigência lida do contrato + a publicação do extrato juntada (PNCP ou diário), que prova o início */
+  vgDe(c) {
+    const vg = c.auditoria?.vigencia || {}, pb = c.publicacao; if (!pb) return vg;
+    const usa = /publica/i.test(vg.marco || '') || !isISO(vg.inicio);
+    return { ...vg, inicio: usa && isISO(pb.inicio) ? pb.inicio : vg.inicio, fim: usa && isISO(pb.fim) ? pb.fim : isISO(vg.fim) ? vg.fim : pb.fim || '',
+      marco: vg.marco || 'publicação', marcoComprovado: 'sim', marcoDocumento: vg.marcoDocumento || 'Extrato de publicação do contrato', ref: vg.ref || pb.ref || '' };
+  },
   /** marco do início da vigência que o contrato estipula e se está comprovado nos arquivos */
   marco(c) {
-    const vg = c.auditoria?.vigencia || {}, t = norm([vg.marco, vg.marcoRef, vg.marcoDocumento].join(' ')), docs = DocComum.doContrato(c).map(d => norm((d.tipo || '') + ' ' + (d.arquivo || ''))).join(' | ');
+    const vg = AuditCons.vgDe(c), t = norm([vg.marco, vg.marcoRef, vg.marcoDocumento].join(' ')), docs = DocComum.doContrato(c).map(d => norm((d.tipo || '') + ' ' + (d.arquivo || ''))).join(' | ');
     const k = /publica/.test(t) ? 'publicacao' : /ordem de servi/.test(t) ? 'os' : /data fixa/.test(t) ? 'data' : /assinatura/.test(t) ? 'assinatura' : '';
     const doc = vg.marcoDocumento && !/^n[aã]o identificad/i.test(vg.marcoDocumento) ? vg.marcoDocumento : k === 'publicacao' ? 'Extrato de publicação do contrato' : k === 'os' ? 'Ordem de Serviço' : '';
     const comp = AuditCons.sn(vg.marcoComprovado) === 'sim' || (k === 'publicacao' && /extrato|publicac/.test(docs)) || (k === 'os' && /ordem de servi/.test(docs)) || k === 'data';
@@ -7883,7 +8083,7 @@ const AuditCons = {
   /** vigência ATUAL: a planilha/cadastro manda (dado vivo); o documento comprova. Sem documento hábil, vem com a fonte;
    *  quando o documento juntado diz outra coisa, vem a divergência. { ini, fim, fonte, nota, diverge, pend, marco } */
   vig(c) {
-    const a = c.auditoria || {}, vg = a.vigencia || {}, dI = isISO(vg.inicio) ? vg.inicio : '', dF = isISO(vg.fim) ? vg.fim : '', M = AuditCons.marco(c);
+    const a = c.auditoria || {}, vg = AuditCons.vgDe(c), dI = isISO(vg.inicio) ? vg.inicio : '', dF = isISO(vg.fim) ? vg.fim : '', M = AuditCons.marco(c);
     const plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', low = t => String(t || '').charAt(0).toLowerCase() + String(t || '').slice(1);
     const V = { prorr: vg.prorrogavel, det: vg.prorrogacoes, ref: vg.ref, marco: M, nota: '', diverge: null, pend: null, fonte: 'documento' };
     const semDocMarco = M.k && !M.comp && M.doc && ['publicacao', 'os'].includes(M.k);
@@ -7907,7 +8107,7 @@ const AuditCons = {
   },
   /** conferência separada do INÍCIO e do TÉRMINO: { ini: X, fim: X } para fonteHtml (✓ verde / vermelho / nota cinza) */
   vigCampos(c) {
-    const V = AuditCons.vig(c), a = c.auditoria || {}, vg = a.vigencia || {}, M = V.marco || {};
+    const V = AuditCons.vig(c), a = c.auditoria || {}, vg = AuditCons.vgDe(c), M = V.marco || {};
     const dI = isISO(vg.inicio) ? vg.inicio : '', dF = isISO(vg.fim) ? vg.fim : '', X = o => Object.assign({ ok: false, okTit: '', diverge: null, nota: '' }, o);
     if (!c.auditoria || a.manual || V.fonte === 'cadastro' && !isISO(c.fim)) return { ini: null, fim: X({ nota: V.nota }), V };
     const semDocMarco = M.k && !M.comp && M.doc && ['publicacao', 'os'].includes(M.k);
@@ -8070,8 +8270,12 @@ const AuditCons = {
   },
   /** vigência que depende de documento que não está no sistema: { doc, motivo, juntado } ou null */
   docPend(c) {
+    const P = AuditCons.docPend0(c);
+    return P && c.publicacao && /publica|extrato/i.test(P.doc) ? null : P;
+  },
+  docPend0(c) {
     if (/encerrad|rescindid|extint/i.test((c.status || '') + (c.grupo || ''))) return null;
-    const vg = c.auditoria?.vigencia || {}, V = AuditCons.vig(c), t = norm([vg.inicio, vg.fim, vg.ref, vg.limite, vg.prorrogacoes, c.prazo, c.status, c.auditoria?.resumo].filter(Boolean).join(' '));
+    const vg = AuditCons.vgDe(c), V = AuditCons.vig(c), t = norm([vg.inicio, vg.fim, vg.ref, vg.limite, vg.prorrogacoes, c.prazo, c.status, c.auditoria?.resumo].filter(Boolean).join(' '));
     const docs = DocComum.doContrato(c).map(d => norm((d.tipo || '') + ' ' + (d.arquivo || ''))).join(' | ');
     const R = (doc, motivo, re) => ({ doc, motivo, juntado: !!(re && re.test(docs)) });
     if (V.pend) { const re = /prorroga/i.test(V.pend) ? /aditivo|prorroga/ : /ordem de servi/i.test(V.pend) ? /ordem de servi/ : /publica|extrato/i.test(V.pend) ? /extrato|publica/ : null;
