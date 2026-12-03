@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.45.7';
+const APP_VERSAO = '1.47.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.47.0', data: '03/12/2026', itens: ['CCT de referência de cada contrato: o app confere se a convenção juntada e vinculada é a vigente e se cobre a base territorial e a categoria profissional do contrato; se não, mostra em vermelho o motivo (não juntada, juntada e não vinculada, vencida, fora da abrangência territorial ou profissional, diferente da citada) e o registro que o contrato cita.', 'Aparece no relatório (carteira, repactuação por CCT e quadro-resumo em Cobertura documental e limitações), no parecer conclusivo da IA, nos pontos de atenção do painel e na ficha do contrato.'] },
+  { numero: '1.46.0', data: '03/12/2026', itens: ['Aba Documentos: seção própria “Convenções coletivas (CCTs)” — registro, categoria, sindicatos, vigência (vigente/vencida), base territorial e contratos vinculados, com “Definir vinculados” abrindo o assistente; as vencidas ficam recolhidas.', 'Nova lista “CCTs citadas nos contratos e ainda não juntadas”: os registros que os contratos citam sem PDF juntado, com os contratos de cada um; e aviso para marcar como convenção o PDF que entrou com outro tipo.'] },
   { numero: '1.45.7', data: '03/12/2026', itens: ['Assistente da CCT: contrato com a cidade gravada como “CAMPINA GRANDE PB/PB” é reconhecido como Campina Grande; a conferência por contrato não grava mais a UF duplicada no tomador.'] },
   { numero: '1.45.6', data: '03/12/2026', itens: ['Assistente da CCT: convenção só de alguns municípios (ex.: Campina Grande) não marca mais sozinho contratos estaduais ou federais em que esse município não aparece no cadastro — fica “confira”.'] },
   { numero: '1.45.5', data: '03/12/2026', itens: ['Documentos comuns: apostilamentos, aditivos e pedidos de repactuação que só citam a CCT no nome deixam de aparecer na lista “Documentos comuns a vários contratos” — continuam no próprio contrato. Na conferência por contrato, a convenção lida como “contrato” pela IA é gravada como convenção coletiva.'] },
@@ -2568,10 +2570,11 @@ const Consult = {
     const gaps = rows.reduce((s, r) => s + sc.fields.filter(f => isGap(r[f.k])).length, 0);
     host.innerHTML = `${coll === 'indicadores' ? `<div class="notice soft">${icon('chart')}<div>Lance mês a mês a receita, custos, folha, tributos (INSS, FGTS, ISS, federais) e a movimentação de pessoal. Esses dados alimentam os gráficos do <b>Painel</b> e do relatório.</div></div>` : ''}
       ${gaps ? `<div class="notice warn">${icon('alert')}<div><b>${gaps} campo(s) “não identificado no contrato”</b> nesta aba — lacunas documentais que reduzem o índice de completude. Clique no registro para completar quando o documento for obtido.</div></div>` : ''}
-      ${coll === 'documentos' ? DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}<section class="card flush" id="dt"></section>`;
+      ${coll === 'documentos' ? CctSec.html(e) + DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}<section class="card flush" id="dt"></section>`;
     if (coll === 'documentos') Consult.bindConferencia(host, e);
     $$('[data-dcom]', host).forEach(b => b.onclick = () => DocComum.definir(e, DB.get('documentos', b.dataset.dcom)));
     $$('[data-dgver]', host).forEach(b => b.onclick = () => DocGeral.ver(e, DB.get('documentos', b.dataset.dgver)));
+    CctSec.bind(e, host);
     const open = r => coll === 'contratos' ? Consult.contrato360(e, r) : UI.editRecord(coll, r, { ctx });
     dataTable($('#dt'), { id: coll + e.id, rows, schema: sc, filters, sortDefault: coll === 'documentos' ? 'createdAt' : sc.key || (sc.fields.some(f => f.k === 'contrato') ? 'contrato' : null), sortDir: coll === 'documentos' ? -1 : 1, onOpen: open, actions: `<button class="btn primary sm" id="dtNew">${icon('plus')} Novo</button>`, emptyMsg: `Nenhum registro em ${sc.titulo}. Use “Novo” ou importe a planilha.` });
     $('#dtNew').onclick = () => {
@@ -2769,7 +2772,7 @@ const Consult = {
     const m = UI.modal({
       title: `${c.codigo} · ${c.unidade || c.grupo || ''}`, sub: esc(c.tomador || ''), wide: true,
       body: `<div class="kpis xs ac-kp">${AuditCons.vigKpi(c)}${AuditCons.reajKpi(c)}${(X => kpi('Valor mensal', X.v !== null ? fmtMoneyShort(X.v) : '—', X.v === null ? 'não identificado' : '').replace(/<\/div>\s*$/, AuditCons.fonteHtml(X) + '</div>'))(AuditCons.valor(c))}${(pa => kpi('Postos contratados', postos || pa || '—', custoPrev ? 'custo previsto ' + fmtMoneyShort(custoPrev) : !postos && pa ? 'segundo o contrato (IA)' : ''))((c.auditoria?.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0))}${kpi('Completude do cadastro', fmtPct(compl), filled + ' de ' + SCHEMAS.contratos.fields.length + ' campos', compl < .6 ? 'warn' : '')}</div>${AuditCons.barraHtml(c)}
-      ${Consult.arquivosHtml(e, c, dc)}
+      ${Consult.arquivosHtml(e, c, dc)}${(R => R.ok ? '' : `<div class="notice warn" style="margin-top:8px">${icon('alert')}<div><b>Convenção coletiva:</b> ${esc(R.txt)}</div></div>`)(Controle.cctRef(c))}
       ${Consult.controleHtml(c)}
       <div class="detail-grid">${SCHEMAS.contratos.fields.filter(f => !['codigo'].includes(f.k)).map(f => `<div class="${f.type === 'long' ? 'full' : ''}"><span class="lbl">${esc(f.label)}</span>${f.type === 'long' && c[f.k] && !isGap(c[f.k]) ? esc(c[f.k]) : UI.cell(f, c[f.k])}</div>`).join('')}</div>
       ${mini('Achados e plano de ação', 'achados', ac, ['codigo', 'area', 'achado', 'risco', 'status'])}
@@ -2862,6 +2865,8 @@ const Consult = {
       if (pd.length) out.push(comLista(`${pd.length} contrato(s) com vigência dependente de documento pendente de juntada: ${Object.entries(g).map(([d, l]) => `${d} (${l.length})`).join('; ')}.`, Object.entries(g).flatMap(([d, l]) => l.map(c => item(c) + ' · falta: ' + d)))); }
     { const sc = S.cs.filter(c => !DocComum.doContrato(c).some(d => !DocComum.ehComum(d))); // nem o termo de contrato foi juntado
       if (sc.length) out.push(comLista(`${sc.length} contrato(s) sem o termo de contrato juntado — vigência, valores e sindicato vêm só da planilha${sc.some(c => !isISO(c.fim) && !contratoAtivo(c)) ? '; os sem vigência informada não entram na contagem de vigentes' : ''}.`, sc.map(c => item(c) + ' · falta: termo de contrato' + (isISO(c.fim) ? '' : ' · vigência não informada')))); }
+    { const rf = S.cs.map(c => ({ c, R: Controle.cctRef(c) })).filter(x => !x.R.ok);
+      if (rf.length) out.push(comLista(`${rf.length} contrato(s) sem a CCT vigente e aplicável juntada (tempo, base territorial ou categoria) — a repactuação e os pisos desses contratos ficam sem convenção de referência. Veja “CCTs citadas e não juntadas” na aba Documentos.`, rf.map(x => item(x.c) + ' · ' + x.R.txt))); }
     { const ap = S.cct.filter(x => x.K.pedida !== 'sim' && x.K.imp > 0);
       if (ap.length) out.push(comLista(`${ap.length} contrato(s) com repactuação pela nova convenção coletiva ainda não pedida: impacto estimado de ${fmtMoney(ap.reduce((s, x) => s + x.K.imp, 0))}/mês.`, ap.map(x => item(x.c) + ` · +${fmtMoney(x.K.imp)}/mês`))); }
     out.push(...Controle.insights(S.cs, item, comLista));
@@ -3242,7 +3247,7 @@ const Report = {
       ${ins.length ? `<h3>Leitura do período</h3><ul>${ins.map(i => `<li>${Consult.insHtml(i)}</li>`).join('')}</ul>` : ''}</section>`);
     }
     if (o.secs.has('carteira')) sec.push(`<section>${H('Carteira de contratos')}<p>${S.cs.length} contrato(s) cadastrados; ${S.at.length} vigentes; ${S.cs.filter(semVigencia).length} sem data de término identificada; ${S.expir.length} com vigência expirada sem registro de prorrogação.</p>
-      ${tbl(['ID', 'Tomador / unidade', 'Nº', 'Início', 'Término', 'Valor mensal', 'Status'], S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [esc(c.codigo), `${v(tomadorBase(c))}<br><small>${v(c.unidade || c.grupo)}</small>${AuditCons.fonteHtml(AuditCons.conf(c, 'unidade'))}`, v(c.numero) + AuditCons.fonteHtml(AuditCons.conf(c, 'numero')), ...(V => [v(fmtDate(V.ini)) + AuditCons.fonteHtml(AuditCons.vigCampos(c).ini), v(fmtDate(V.fim)) + AuditCons.fonteHtml(AuditCons.vigCampos(c).fim)])(AuditCons.vig(c)), (X => X.v !== null ? esc(fmtMoney(X.v)) + AuditCons.fonteHtml(X) : v(c.valorMensal))(AuditCons.valor(c)), v(AuditCons.situacao(c))]), 'small')}<p class="r-muted">Os dados são os da planilha de controle ou do cadastro, conferidos com os documentos lidos pela IA: <span class="conf-ok">✓</span> confere com o documento; <span style="color:#b4233c">⚠ em vermelho</span>, diverge do documento citado; entre parênteses, a fonte quando ainda não há documento juntado.</p></section>`);
+      ${tbl(['ID', 'Tomador / unidade', 'Nº', 'Início', 'Término', 'Valor mensal', 'Status'], S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [esc(c.codigo), `${v(tomadorBase(c))}<br><small>${v(c.unidade || c.grupo)}</small>${AuditCons.fonteHtml(AuditCons.conf(c, 'unidade'))}`, v(c.numero) + AuditCons.fonteHtml(AuditCons.conf(c, 'numero')), ...(V => [v(fmtDate(V.ini)) + AuditCons.fonteHtml(AuditCons.vigCampos(c).ini), v(fmtDate(V.fim)) + AuditCons.fonteHtml(AuditCons.vigCampos(c).fim)])(AuditCons.vig(c)), (X => X.v !== null ? esc(fmtMoney(X.v)) + AuditCons.fonteHtml(X) : v(c.valorMensal))(AuditCons.valor(c)), v(AuditCons.situacao(c)) + (R => R.ok ? '' : `<small class="diverge">${esc(R.txt)}</small>`)(Controle.cctRef(c))]), 'small')}<p class="r-muted">Os dados são os da planilha de controle ou do cadastro, conferidos com os documentos lidos pela IA: <span class="conf-ok">✓</span> confere com o documento; <span style="color:#b4233c">⚠ em vermelho</span>, diverge do documento citado; entre parênteses, a fonte quando ainda não há documento juntado.</p></section>`);
     if (o.secs.has('controle')) sec.push(...Controle.relatorio(S.cs, H, tbl, AuditCons.ctCols));
     if (o.secs.has('indicadores')) {
       const T = I.map(i => ['inss', 'fgts', 'iss', 'federais', 'outrosTributos'].reduce((s, k) => s + (num(i[k]) || 0), 0));
@@ -3269,6 +3274,7 @@ const Report = {
       const docs = empRecs('documentos', e.id).filter(d => !o.grupo || cods.has(d.contrato)), ads = empRecs('aditivos', e.id).filter(d => !o.grupo || cods.has(d.contrato));
       const leg = {}; docs.forEach(d => leg[d.legibilidade || 'Não informado'] = (leg[d.legibilidade || 'Não informado'] || 0) + 1);
       sec.push(`<section>${H('Cobertura documental e limitações')}<p>${docs.length} documento(s) inventariados e ${ads.length} aditivo(s) identificados. ${Object.entries(leg).map(([k, x]) => `${k}: ${x}`).join(' · ')}.</p>
+      ${Controle.cctRefResumo(S.cs)}
       <p>Os campos marcados como <i class="r-gap">não identificado</i> correspondem a informações não localizadas nos documentos analisados e devem ser confirmadas junto ao tomador ou à área responsável. As conclusões deste relatório limitam-se aos documentos e dados disponibilizados até a data de emissão.</p></section>`);
     }
     if (o.secs.has('consultiva')) sec.push(AuditCons.relatorio(e, S.cs.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })), H, tbl, o.grupo));
@@ -4431,7 +4437,8 @@ const DocComum = {
   definir(e, d) { return DocComum.ehCCT(d) ? DocComum.assistente(e, d) : DocComum.abrir(e, d); },
   /** aviso na aba Documentos */
   avisoHtml(e) {
-    const sem = DocComum.semAbrangencia(e), com = empRecs('documentos', e.id).filter(d => d.valePara);
+    const cct = d => DocComum.ehCCT(d) && !DocComum.soDoContrato(d); // as convenções têm seção própria (CctSec)
+    const sem = DocComum.semAbrangencia(e).filter(d => !cct(d)), com = empRecs('documentos', e.id).filter(d => d.valePara && !cct(d));
     if (!sem.length && !com.length) return '';
     return `<div class="notice ${sem.length ? 'warn' : 'soft'}">${icon(sem.length ? 'alert' : 'file')}<div><b>Documentos comuns a vários contratos</b> (convenção coletiva, tabela de repactuação, ata, edital…):<ul class="plain dc-av">${[...sem, ...com].map(d => `<li>${icon('file')} ${esc(d.arquivo || d.tipo || 'documento')} — <span class="${d.valePara ? '' : 't-warn'}">${d.valePara ? 'vale para ' + esc(DocComum.rotulo(d)) : 'ligado só ao ' + esc(d.contrato || '—')}</span> <button type="button" class="link small" data-dgver="${esc(d.id)}">${d.valePara ? 'Ver / alterar vinculados' : 'Definir vinculados'}</button></li>`).join('')}</ul></div></div>`;
   }
@@ -4534,6 +4541,49 @@ const quemJuntou = (v, r) => { const em = v || r?.updatedBy || ''; if (!em || em
 
 // fechar/recarregar a aba durante o processamento: o navegador pergunta antes
 window.addEventListener('beforeunload', ev => { if (Docs._ini || Docs._pend) { ev.preventDefault(); ev.returnValue = ''; } });
+
+/* =====================================================================
+   SEÇÃO DE CONVENÇÕES COLETIVAS (aba Documentos): as CCTs juntadas, com
+   vigência e vínculos, e as CCTs que os contratos citam e não foram juntadas.
+   ===================================================================== */
+const CctSec = {
+  /** "PE000080/2026", "PE 1228/2025", "PE122/2024", "PE000707.2024" → "PE000080/2026" */
+  regs(t) { return [...String(t || '').matchAll(/\b([A-Z]{2})\s*0*(\d{1,6})\s*[./-]\s*(20\d{2})\b/g)].filter(m => DocComum.UFS[m[1]]).map(m => `${m[1]}${m[2].padStart(6, '0')}/${m[3]}`); },
+  ehCCT: d => (DocComum.ehCCT(d) && !DocComum.soDoContrato(d)) || /conven[cç][aã]o coletiva|acordo coletivo/i.test(d.tipo || '') || !!d.cctInfo,
+  fim(info) { const ds = [...String(info?.vigencia || '').matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)]; if (!ds.length) return ''; const m = ds[ds.length - 1]; return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; },
+  html(e) {
+    const docs = empRecs('documentos', e.id), ccts = docs.filter(CctSec.ehCCT), hoje = todayISO(), cs = empRecs('contratos', e.id);
+    const reg = d => d.cctInfo?.numero ? CctSec.regs(d.cctInfo.numero)[0] || d.cctInfo.numero : CctSec.regs(d.arquivo)[0] || '';
+    const L = ccts.map(d => { const f = CctSec.fim(d.cctInfo), venc = f && f < hoje; const vinc = d.valePara ? (d.valePara.tipo === 'lista' ? (d.valePara.contratos || []).length : d.valePara.tipo === 'tomador' ? cs.filter(c => tomadorBase(c) === d.valePara.grupo).length : 1) : 0; return { d, r: reg(d), f, venc, vinc }; })
+      .sort((a, b) => (a.venc - b.venc) || String(b.f).localeCompare(String(a.f)));
+    const base = i => { const b = i?.baseTerritorial || []; if (b.length <= 3) return b.join(', ') || '—'; const u = DocComum.ufDe(b.join(' '), true); return `${u || ''}${u ? ' — ' : ''}${b.length} municípios`; };
+    const linha = x => { const i = x.d.cctInfo; return `<tr class="${x.venc ? 'mut' : ''}"><td><b>${esc(x.r || '—')}</b><small>${esc(i?.categoria || x.d.arquivo || '')}</small></td><td>${esc([i?.sindicatoLaboral, i?.sindicatoPatronal].filter(Boolean).join(' × ') || '—')}</td>
+      <td>${!i ? '<span class="cs-bd q">não lida</span>' : x.venc ? `<span class="cs-bd x">vencida</span><small>${fmtDate(x.f)}</small>` : x.f ? `<span class="cs-bd v">vigente</span><small>até ${fmtDate(x.f)}</small>` : `<span class="cs-bd q">vigência?</span><small>${esc(i.vigencia || '')}</small>`}</td>
+      <td>${esc(base(i))}</td><td>${x.vinc ? `<b>${x.vinc}</b> vinculado(s)` : '<span class="muted">nenhum</span>'}</td><td><button type="button" class="link small" data-cctver="${esc(x.d.id)}">${x.vinc ? 'Ver / alterar' : 'Definir vinculados'}</button><br><small class="muted" title="${esc(x.d.arquivo || '')}">${esc(String(x.d.arquivo || '').slice(0, 40))}</small></td></tr>`; };
+    const vig = L.filter(x => !x.venc), ven = L.filter(x => x.venc);
+    // citadas nos contratos e não juntadas
+    const temReg = new Set(L.map(x => x.r).filter(Boolean)), cit = {}, semReg = [];
+    cs.forEach(c => { const t = [c.cct, c.controle?.cctVigente, c.auditoria?.cct?.numero, c.sindicato].filter(Boolean).join(' '); const rs = [...new Set(CctSec.regs(t))]; if (rs.length) rs.forEach(r => { if (!temReg.has(r)) (cit[r] = cit[r] || []).push(c); }); else if (t.trim() && !L.some(x => x.vinc && DocComum.vale(x.d, c))) semReg.push(c); });
+    const malTipo = docs.filter(d => !CctSec.ehCCT(d) && CctSec.regs(d.arquivo).length && !/apostil|aditivo|solicita|pedido|repactua|contrato\s*n/i.test(d.arquivo || ''));
+    const nomeC = c => { const t = String(c.tomador || ''), org = t.includes(' – ') ? t.split(' – ').slice(1).join(' – ') : t, cid = (t.match(/^Munic[ií]pio de ([^/–]+)/) || [])[1]; return `${cid ? cid.trim() + ' · ' : ''}${(c.unidade || org).slice(0, 40)} ${c.numero || ''}`.trim(); };
+    const faltam = Object.entries(cit).sort((a, b) => b[1].length - a[1].length || b[0].slice(-4).localeCompare(a[0].slice(-4)));
+    if (!L.length && !faltam.length && !malTipo.length) return '';
+    return `<div class="cs-box"><h3>${icon('file')} Convenções coletivas (CCTs) ${vig.length ? `<span class="cs-bd v">${vig.length} vigente(s)</span>` : ''} ${ven.length ? `<span class="cs-bd x">${ven.length} vencida(s)</span>` : ''}</h3>
+      <p class="cs-s">Convenções e acordos coletivos juntados. Vincule cada uma aos contratos em que vale: a auditoria usa a CCT vinculada.</p>
+      ${L.length ? `<div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro · categoria</th><th>Sindicatos</th><th>Vigência</th><th>Base territorial</th><th>Contratos</th><th></th></tr></thead><tbody>${vig.map(linha).join('')}
+        ${ven.length ? `<tr class="cs-g"><td colspan="6"><button type="button" class="link small" data-cctven>▸ ${ven.length} vencida(s) — mostrar</button></td></tr>${ven.map(x => linha(x).replace('<tr class="mut">', '<tr class="mut" data-cctv hidden>')).join('')}` : ''}</tbody></table></div>` : '<p class="muted small">Nenhuma convenção juntada ainda.</p>'}
+      ${malTipo.length ? `<p class="small t-warn" style="margin-top:8px">${icon('alert')} Parece convenção, mas foi juntado como “${esc(malTipo[0].tipo || 'documento')}”: ${malTipo.map(d => `<b>${esc(d.arquivo)}</b> <button type="button" class="link small" data-cctfix="${esc(d.id)}">marcar como convenção</button>`).join(' · ')}</p>` : ''}</div>
+      ${faltam.length || semReg.length ? `<div class="cs-box falta"><h3>${icon('alert')} CCTs citadas nos contratos e ainda não juntadas ${faltam.length ? `<span class="cs-bd r">${faltam.length}</span>` : ''}</h3>
+      <p class="cs-s">Registros que aparecem nos contratos e que nenhuma convenção juntada cobre. Junte o PDF da convenção pelo botão “Juntar documentos”.</p>
+      ${faltam.length ? `<div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro citado</th><th>Citada em</th><th>Contratos</th></tr></thead><tbody>${faltam.map(([r, l]) => `<tr><td><b class="t-bad">${esc(r)}</b></td><td>${l.length} contrato(s)</td><td class="small">${l.slice(0, 12).map(c => `<a href="#/empresa/${e.id}/contratos?k=${c.id}">${esc(c.codigo)}</a> ${esc(nomeC(c))}`).join(' · ')}${l.length > 12 ? ' …' : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${semReg.length ? `<p class="cs-s" style="margin-top:8px">+ ${semReg.length} contrato(s) citam a CCT sem o nº de registro (ex.: “${esc(String(semReg[0].cct || '').slice(0, 40))}”): conferir na proposta de cada um — ${semReg.slice(0, 10).map(c => esc(c.codigo)).join(', ')}${semReg.length > 10 ? '…' : ''}.</p>` : ''}</div>` : ''}`;
+  },
+  bind(e, host) {
+    $$('[data-cctver]', host).forEach(b => b.onclick = () => { const d = DB.get('documentos', b.dataset.cctver); if (d) DocComum.assistente(e, d, d.cctInfo ? 2 : undefined); });
+    $$('[data-cctven]', host).forEach(b => b.onclick = () => { $$('[data-cctv]', host).forEach(t => t.hidden = !t.hidden); });
+    $$('[data-cctfix]', host).forEach(b => b.onclick = async () => { const d = DB.get('documentos', b.dataset.cctfix); if (!d) return; await DB.save('documentos', { ...d, tipo: 'Convenção coletiva de trabalho', contrato: '' }); UI.toast('Marcado como convenção coletiva. Clique em “Definir vinculados” para a IA ler e sugerir os contratos.', 'ok', 8000); App.render(true); });
+  }
+};
 /* =====================================================================
    CONSOLIDAÇÃO POR CONTRATO (cadastro de empresa pelos documentos)
    Junta as leituras da IA de todos os arquivos de cada contrato (contrato,
@@ -7735,6 +7785,7 @@ const AuditCons = {
         `Valor mensal (planilha): ${X.v !== null ? fmtMoney(X.v) : 'não informado'}${cf(X)} · global/anual: ${num(c.valorAnual) !== null ? fmtMoney(c.valorAnual) : num(a.valores?.global) !== null ? fmtMoney(a.valores.global) + ' (contrato)' : 'não informado'} · faturamento mensal: ${(F => F ? fmtMoney(F.v) + ' (' + (F.nota || 'sistema') + ')' : 'não informado')(AuditCons.fat(c))}`,
         `Postos: ${P ? P.txt + ' (' + P.nota + ')' : 'não identificados'}`,
         `Sindicato/categoria (planilha): ${c.sindicato || 'não informado'}${cf(AuditCons.confCCT(c, 'sindicato'))} · mês-base: ${c.mesBase || '—'}${cf(AuditCons.confCCT(c, 'mesBase'))} · CCT aplicável juntada: ${D ? (D.cctInfo.numero || D.arquivo) + ' (data-base ' + (D.cctInfo.dataBase ? fmtDate(D.cctInfo.dataBase) : '?') + ')' : 'NÃO JUNTADA'}`,
+        `Referência de CCT (tempo, base territorial e categoria): ${(R => (R.ok ? 'OK — ' : 'PENDENTE — ') + R.txt)(Controle.cctRef(c))}`,
         `Repactuação por CCT (planilha): ${(c.repact || []).map(r => `${r.ano}: ${r.situacao || ''}${r.instrumento ? ' — ' + r.instrumento : ''}${r.situacao === 'Concedido' ? cf(AuditCons.confInstr(c, r.instrumento)) : ''}`).join(' | ') || 'sem registro'}${px && px.ano ? ` · próxima: CCT ${px.ano}${px.data ? ' a partir de ' + fmtDate(px.data) : ''}${px.ate ? ', pedir até ' + fmtDate(px.ate) : ''}${(px.andam || []).length ? ', em andamento: ' + px.andam.map(x => typeof x === 'object' ? [x.ano, x.situacao, x.data && fmtDate(x.data)].filter(Boolean).join(' ') : x).join(', ') : ''}` : ''}`,
         `Documentos juntados: ${docs.length ? cut(docs.join('; '), 700) : 'NENHUM'}${Pn ? ' · pendente: ' + Pn.doc : ''}`,
         `Registros de execução no sistema: folha/remessa ${regs('maoDeObra', c, r => num(r.qtdAlocada) !== null || num(r.custoApurado) !== null)} · lançamentos financeiros ${regs('financeiro', c)} · medições ${regs('medicoes', c)} · obrigações controladas ${regs('obrigacoes', c)}`];
@@ -8760,6 +8811,30 @@ const Controle = {
     const semH = sem.length ? `<div class="r-leg"><b class="t">Contratos sem CCT juntada (${sem.length})</b><p>A situação vem só da planilha de controle; juntar a convenção de cada categoria para conferir abrangência, pisos e prazos: ${Object.entries(gS).map(([k, l]) => `<b>${esc(k)}</b> (${l.length}${l.length <= 5 ? ': ' + esc(l.map(c => c.codigo).join(', ')) : ''})`).join(' · ')}.</p></div>` : '';
     return blocos.join('') + semH;
   },
+  /** CCT de referência do contrato: juntada, vigente e dentro da abrangência territorial e profissional? */
+  cctRef(c) {
+    const hoje = todayISO(), cit = [...new Set(CctSec.regs([c.cct, c.controle?.cctVigente, c.sindicato, c.auditoria?.cct?.numero].filter(Boolean).join(' ')))];
+    const citou = cit.length ? ` — o contrato cita ${cit.join(', ')}` : '';
+    const ds = DocComum.doContrato(c).filter(d => CctSec.ehCCT(d) && d.cctInfo);
+    if (!ds.length && cit.length) { const jd = empRecs('documentos', c.empresaId).find(d => CctSec.ehCCT(d) && cit.includes(CctSec.regs((d.cctInfo && d.cctInfo.numero) || d.arquivo)[0])); if (jd) { const f = CctSec.fim(jd.cctInfo), venc = f && f < hoje; return { sit: venc ? 'vencida' : 'naovinc', ok: false, cit, d: jd, txt: venc ? `a CCT citada (${cit[0]}) está juntada, mas vencida (até ${fmtDate(f)}) e não vinculada — juntar a vigente` : `a CCT citada (${cit[0]}) está juntada, mas não vinculada a este contrato — vincular na aba Documentos` }; } }
+    if (!ds.length) { const t = c.cct || c.sindicato || c.controle?.cctVigente; return { sit: 'falta', ok: false, cit, txt: cit.length ? `CCT não juntada${citou}; juntar a convenção` : t ? `CCT não juntada — o contrato cita “${String(t).slice(0, 70)}”; juntar a convenção` : 'CCT não juntada nem identificada nos documentos do contrato' }; }
+    const av = ds.map(d => ({ d, f: CctSec.fim(d.cctInfo), cb: DocComum.cobre(d.cctInfo, c), reg: CctSec.regs(d.cctInfo.numero || d.arquivo)[0] || d.cctInfo.numero || 'CCT' })).sort((a, b) => String(b.f).localeCompare(String(a.f)));
+    const boa = av.find(x => (!x.f || x.f >= hoje) && x.cb.ok !== false);
+    if (boa) { const dif = cit.length && !cit.includes(boa.reg); return { sit: dif ? 'difere' : 'ok', ok: !dif, cit, d: boa.d, txt: dif ? `o contrato cita ${cit.join(', ')}; a CCT vinculada é ${boa.reg} — confira` : `${boa.reg} — vigente${boa.f ? ' até ' + fmtDate(boa.f) : ''}; base territorial e categoria conferem${boa.cb.ok === null ? ' (abrangência a confirmar)' : ''}` }; }
+    const x = av.find(y => y.cb.ok === false) && !av.some(y => y.cb.ok !== false) ? av.find(y => y.cb.ok === false) : av[0];
+    if (x.cb.ok === false) { const terr = /base territorial|contrato em|munic/i.test(x.cb.motivo); return { sit: terr ? 'territorio' : 'categoria', ok: false, cit, d: x.d, txt: `CCT vinculada ${x.reg} fora da abrangência ${terr ? 'territorial' : 'profissional (categoria)'}: ${x.cb.motivo}${citou}; juntar a CCT própria` }; }
+    return { sit: 'vencida', ok: false, cit, d: x.d, txt: `CCT vinculada vencida (${x.reg}, até ${fmtDate(x.f)}) — juntar a vigente${citou}` };
+  },
+  ROTREF: { naovinc: 'CCT juntada e não vinculada', falta: 'CCT não juntada', vencida: 'CCT vinculada vencida', territorio: 'fora da abrangência territorial', categoria: 'fora da categoria profissional', difere: 'CCT vinculada diferente da citada' },
+  cctRefHtml(c) { const R = Controle.cctRef(c); return R.ok ? `<span class="conf-ok" title="${esc(R.txt)}">✓</span>` : `<small class="diverge">${esc(R.txt)}</small>`; },
+  /** quadro-resumo para "Cobertura documental e limitações" */
+  cctRefResumo(cs) {
+    const R = cs.map(c => ({ c, R: Controle.cctRef(c) })).filter(x => !x.R.ok); if (!R.length) return '';
+    const g = {}; R.forEach(x => { const k = x.R.sit + '|' + (x.R.cit[0] || (x.R.sit === 'falta' ? 'registro não identificado' : (x.R.d?.cctInfo?.numero || ''))); (g[k] ||= []).push(x.c); });
+    const rows = Object.entries(g).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => { const [sit, reg] = k.split('|'); return `<tr><td>${esc(Controle.ROTREF[sit])}</td><td>${esc(reg)}</td><td>${l.length}</td><td class="small">${esc(l.map(c => c.codigo).join(', '))}</td></tr>`; }).join('');
+    return `<p><b>Convenção coletiva de referência:</b> ${R.length} de ${cs.length} contrato(s) sem a CCT vigente e aplicável juntada (no tempo, na base territorial e na categoria profissional). Para esses contratos, a análise de repactuação, pisos salariais e benefícios <b>ficou sem convenção de referência</b> e deve ser refeita quando a convenção correta for juntada.</p>
+      <table class="small"><thead><tr><th>Situação</th><th>Registro citado / vinculado</th><th>Contratos</th><th>IDs</th></tr></thead><tbody>${rows}</tbody></table>`;
+  },
   PEND: ['A solicitar', 'Não localizado'], ANDAM: ['Enviado', 'Protocolado', 'Em análise', 'Ressalvado'],
   pill(r) { if (!r) return '<span class="muted">—</span>'; const k = r.situacao === 'Concedido' ? 'ok' : r.situacao === 'Precluso' ? 'bad' : Controle.PEND.includes(r.situacao) ? 'warn' : Controle.ANDAM.includes(r.situacao) ? 'soft' : ''; return `<span class="pill ${k}">${esc(r.situacao)}</span>`; },
 
@@ -8803,7 +8878,7 @@ const Controle = {
       ${Controle.legendaCCT(cs)}
       ${tbl(['Situação', ...anos.map(a => 'CCT ' + a)], [...new Set(anos.flatMap(a => Object.keys(cont(a))))].sort().map(s => [esc(s), ...anos.map(a => cont(a)[s] || '—')]), 'small')}
       <p>Retroativos registrados na planilha: <b>${esc(fmtMoney(T.retro))}</b> (soma dos valores informados como retroativo).</p>
-      ${tbl(['Contrato', 'Órgão / unidade', 'Sindicato / mês-base', ...anos.map(a => 'CCT ' + a), 'Próxima repactuação'], comRp.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [...cols(c), `${v0(c.sindicato)}${AuditCons.fonteHtml(AuditCons.confCCT(c, 'sindicato'))}<br><small>${v0(c.mesBase)}</small>${AuditCons.fonteHtml(AuditCons.confCCT(c, 'mesBase'))}`, ...anos.map(a => Controle.celCCT(c, a)), Controle.proxHtml(c)]), 'small')}</section>`);
+      ${tbl(['Contrato', 'Órgão / unidade', 'Sindicato / mês-base', ...anos.map(a => 'CCT ' + a), 'Próxima repactuação'], comRp.slice().sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true })).map(c => [...cols(c), `${v0(c.sindicato)}${AuditCons.fonteHtml(AuditCons.confCCT(c, 'sindicato'))}<br><small>${v0(c.mesBase)}</small>${AuditCons.fonteHtml(AuditCons.confCCT(c, 'mesBase'))}${Controle.cctRefHtml(c)}`, ...anos.map(a => Controle.celCCT(c, a)), Controle.proxHtml(c)]), 'small')}</section>`);
     // retroativos (tabela de repactuação juntada): o que já foi pago e o que está em aberto
     const comRt = cs.filter(c => c.retro && (c.retro.retroativos || []).length), abT = comRt.reduce((s, c) => s + TabelaCt.emAberto(c.retro), 0), totT = comRt.reduce((s, c) => s + c.retro.retroativos.reduce((a, r) => a + (num(r.valor) || 0), 0), 0);
     if (comRt.length) sec.push(`<section>${H('Retroativos de repactuação: pagos e em aberto')}
