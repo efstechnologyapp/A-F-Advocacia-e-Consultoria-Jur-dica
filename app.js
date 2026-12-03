@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.48.1';
+const APP_VERSAO = '1.48.2';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.48.2', data: '03/12/2026', itens: ['Aba CCTs: um quadro só para as CCTs citadas — fica a lista enxuta “CCTs citadas nos contratos e ainda não juntadas” (registro, nº de contratos, quais e o botão do Mediador); o quadro Contratos × CCT saiu.'] },
   { numero: '1.48.1', data: '03/12/2026', itens: ['Aba CCTs, quadro Contratos × CCT: agrupado pela CCT que os contratos citam — o registro, o total de contratos, as pendências e o botão do Mediador aparecem uma vez só, com os contratos daquela CCT logo abaixo.'] },
   { numero: '1.48.0', data: '03/12/2026', itens: ['Nova aba “CCTs” na empresa: resumo (vigentes, vencidas, não lidas, contratos sem a CCT de referência), “Juntar convenção”, as convenções juntadas, as citadas e não juntadas e o quadro Contratos × CCT com filtro por situação.', 'Link para a consulta pública do Sistema Mediador (MTE): botão geral e “copiar nº e abrir o Mediador” em cada registro faltante, também na ficha do contrato; o relatório cita o endereço em Cobertura documental e limitações.'] },
   { numero: '1.47.3', data: '03/12/2026', itens: ['CCT vencida: pode ser vinculada como registro histórico, sem efeitos — não vai para a leitura da IA nem para a repactuação, e não fica mais pedindo vínculo; o assistente avisa que está vencida.'] },
@@ -4577,23 +4578,21 @@ const CctSec = {
     // agrupado pela CCT que o contrato cita: o registro e o botão do Mediador aparecem uma vez só
     const grupos = {}; R.forEach(x => { const k = x.R.cit[0] || (String(x.c.cct || '').trim() ? 'sem nº de registro' : 'CCT não citada'); (grupos[k] ||= []).push(x); });
     const ordemG = Object.entries(grupos).sort((a, b) => (a[0].startsWith('sem') || a[0].startsWith('CCT')) - (b[0].startsWith('sem') || b[0].startsWith('CCT')) || b[1].length - a[1].length);
-    const cab = (k, l) => { const nOk = l.filter(x => x.R.ok).length, falta = l.some(x => x.R.sit === 'falta'), reg = /^[A-Z]{2}\d{6}\/\d{4}$/.test(k);
-      return `<tr class="cs-gh" data-gh="${esc(k)}"><td colspan="5"><b>${esc(k)}</b> · ${l.length} contrato(s)${nOk ? ` · <span class="t-ok">${nOk} com a CCT correta</span>` : ''}${l.length - nOk ? ` · <span class="t-bad">${l.length - nOk} pendente(s)</span>` : ''} ${reg && falta ? CctSec.mteBtn(k) : ''}${k === 'sem nº de registro' ? ' <small class="muted">— conferir na proposta de cada contrato</small>' : ''}</td></tr>`; };
+    const regJ = {}; ccts.forEach(d => { const r = CctSec.regs((d.cctInfo && d.cctInfo.numero) || d.arquivo)[0]; if (r) regJ[r] = d; });
+    const cab = (k, l) => { const dj = regJ[k], fj = dj && CctSec.fim(dj.cctInfo), st = !/^[A-Z]{2}\d{6}\/\d{4}$/.test(k) ? '' : !dj ? '<span class="cs-bd r">não juntada</span>' : !dj.cctInfo ? '<span class="cs-bd q">juntada, não lida</span>' : fj && fj < hoje ? `<span class="cs-bd x">juntada · vencida em ${fmtDate(fj)}</span>` : `<span class="cs-bd v">juntada · vigente${fj ? ' até ' + fmtDate(fj) : ''}</span>`; const nOk = l.filter(x => x.R.ok).length, falta = l.some(x => x.R.sit === 'falta'), reg = /^[A-Z]{2}\d{6}\/\d{4}$/.test(k);
+      return `<tr class="cs-gh" data-gh="${esc(k)}"><td colspan="5"><b>${esc(k)}</b> ${st} · ${l.length} contrato(s)${nOk ? ` · <span class="t-ok">${nOk} com a CCT correta</span>` : ''}${l.length - nOk ? ` · <span class="t-bad">${l.length - nOk} pendente(s)</span>` : ''} ${reg && falta ? CctSec.mteBtn(k) : ''}${k === 'sem nº de registro' ? ' <small class="muted">— conferir na proposta de cada contrato</small>' : ''}</td></tr>`; };
     host.innerHTML = `<div class="cs-kp"><div><b>${nU(vig)}</b><span>vigente(s)</span></div><div><b>${nU(ven)}</b><span>vencida(s) — histórico</span></div><div><b>${uniq.size - nU(vig) - nU(ven)}</b><span>não lida(s)</span></div><div class="${R.length - ok ? 'bad' : ''}"><b>${R.length - ok}</b><span>contrato(s) sem a CCT vigente e aplicável</span></div><div class="ok"><b>${ok}</b><span>com a CCT correta</span></div></div>
       <div class="btn-row" style="margin:0 0 14px"><button type="button" class="btn primary" id="cctJunt">${icon('upload')} Juntar convenção</button>${CctSec.mteBtn('')}<span class="muted small">As convenções registradas no Ministério do Trabalho ficam na consulta pública do Sistema Mediador; pesquise pelo nº de registro (ex.: PE000080/2026).</span></div>
       ${CctSec.html(e) || '<div class="notice soft">' + icon('file') + '<div>Nenhuma convenção juntada ainda.</div></div>'}
-      <div class="cs-box"><h3>${icon('list')} Contratos × CCT</h3><p class="cs-s">Agrupado pela CCT que os contratos citam: a vinculada e se ela é a de referência (vigente, na base territorial e na categoria). Só a CCT vigente e aplicável produz efeitos na auditoria e na repactuação; as vencidas ficam como histórico.</p>
-        <div class="btn-row" style="margin-bottom:8px"><label class="small">Situação: <select id="cctF"><option value="">todas (${R.length})</option>${sits.map(s => `<option value="${s}">${esc(rot(s))} (${R.filter(x => (x.R.ok ? 'ok' : x.R.sit) === s).length})</option>`).join('')}</select></label></div>
-        <div class="table-wrap"><table class="cs-t"><thead><tr><th>Contrato</th><th>Órgão / unidade</th><th>Funções</th><th>CCT vinculada</th><th>Situação</th></tr></thead><tbody>${ordemG.map(([k, l]) => cab(k, l) + l.slice().sort((a, b) => a.R.ok - b.R.ok).map(x => lin(x, k)).join('')).join('')}</tbody></table></div></div>`;
+`;
     $('#cctJunt', host).onclick = () => Docs.open(e);
-    $('#cctF', host).onchange = ev => { $$('tr[data-sit]', host).forEach(t => t.hidden = !!ev.target.value && t.dataset.sit !== ev.target.value); $$('tr[data-gh]', host).forEach(h => h.hidden = !$$('tr[data-sit]', host).some(t => t.dataset.g === h.dataset.gh && !t.hidden)); };
     CctSec.bind(e, host);
   },
   /** "PE000080/2026", "PE 1228/2025", "PE122/2024", "PE000707.2024" → "PE000080/2026" */
   regs(t) { return [...String(t || '').matchAll(/\b([A-Z]{2})\s*0*(\d{1,6})\s*[./-]\s*(20\d{2})\b/g)].filter(m => DocComum.UFS[m[1]]).map(m => `${m[1]}${m[2].padStart(6, '0')}/${m[3]}`); },
   ehCCT: d => !DocComum.soDoContrato(d) && ((DocComum.ehCCT(d)) || /conven[cç][aã]o coletiva|acordo coletivo/i.test(d.tipo || '') || !!d.cctInfo),
   fim(info) { const ds = [...String(info?.vigencia || '').matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)]; if (!ds.length) return ''; const m = ds[ds.length - 1]; return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; },
-  html(e) {
+  html(e, semFaltam) {
     const docs = empRecs('documentos', e.id), hoje = todayISO(), cs = empRecs('contratos', e.id), grp = {};
     // o mesmo PDF juntado em várias pastas de contrato: uma linha só (a lida/vinculada), com o nº de cópias
     docs.filter(CctSec.ehCCT).forEach(d => (grp[norm(d.arquivo || d.id)] ||= []).push(d));
@@ -4618,7 +4617,7 @@ const CctSec = {
       ${L.length ? `<div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro · categoria</th><th>Sindicatos</th><th>Vigência</th><th>Base territorial</th><th>Contratos</th><th></th></tr></thead><tbody>${vig.map(linha).join('')}
         ${ven.length ? `<tr class="cs-g"><td colspan="6"><button type="button" class="link small" data-cctven>▸ ${ven.length} vencida(s) — sem efeito na auditoria (histórico) — mostrar</button></td></tr>${ven.map(x => linha(x).replace('<tr class="mut">', '<tr class="mut" data-cctv hidden>')).join('')}` : ''}</tbody></table></div>` : '<p class="muted small">Nenhuma convenção juntada ainda.</p>'}
       ${malTipo.length ? `<p class="small t-warn" style="margin-top:8px">${icon('alert')} Parece convenção, mas foi juntado como “${esc(malTipo[0].tipo || 'documento')}”: ${malTipo.map(d => `<b>${esc(d.arquivo)}</b> <button type="button" class="link small" data-cctfix="${esc(d.id)}">marcar como convenção</button>`).join(' · ')}</p>` : ''}</div>
-      ${faltam.length || semReg.length ? `<div class="cs-box falta"><h3>${icon('alert')} CCTs citadas nos contratos e ainda não juntadas ${faltam.length ? `<span class="cs-bd r">${faltam.length}</span>` : ''}</h3>
+      ${!semFaltam && (faltam.length || semReg.length) ? `<div class="cs-box falta"><h3>${icon('alert')} CCTs citadas nos contratos e ainda não juntadas ${faltam.length ? `<span class="cs-bd r">${faltam.length}</span>` : ''}</h3>
       <p class="cs-s">Registros que aparecem nos contratos e que nenhuma convenção juntada cobre. Em cada um, “copiar nº e abrir o Mediador” leva à consulta pública do Ministério do Trabalho; baixe o PDF e junte pelo botão “Juntar convenção”.</p>
       ${faltam.length ? `<div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro citado</th><th>Citada em</th><th>Contratos</th></tr></thead><tbody>${faltam.map(([r, l]) => `<tr><td><b class="t-bad">${esc(r)}</b><br>${CctSec.mteBtn(r)}</td><td>${l.length} contrato(s)</td><td class="small">${l.slice(0, 12).map(c => `<a href="#/empresa/${e.id}/contratos?k=${c.id}">${esc(c.codigo)}</a> ${esc(nomeC(c))}`).join(' · ')}${l.length > 12 ? ' …' : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${semReg.length ? `<p class="cs-s" style="margin-top:8px">+ ${semReg.length} contrato(s) citam a CCT sem o nº de registro (ex.: “${esc(String(semReg[0].cct || '').slice(0, 40))}”): conferir na proposta de cada um — ${semReg.slice(0, 10).map(c => esc(c.codigo)).join(', ')}${semReg.length > 10 ? '…' : ''}.</p>` : ''}</div>` : ''}`;
