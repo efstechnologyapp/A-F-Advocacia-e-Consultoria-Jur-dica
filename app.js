@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.7';
+const APP_VERSAO = '1.50.8';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.8', data: '03/12/2026', itens: ['Valor mensal: a correção automática pelo documento fica só para erro evidente do cadastro (vazio, total do período ou documento 3 vezes maior ou mais). Diferença menor pode ser repactuação/aditivo: fica a legenda vermelha com o botão “usar o valor do documento”. Correções automáticas anteriores que não se encaixam são desfeitas ao abrir a empresa.', 'Postos contratados: quantidade lida pela IA fora de proporção com o valor do contrato (ex.: código CBO) não é mostrada.'] },
   { numero: '1.50.7', data: '03/12/2026', itens: ['Assistente da CCT, ao reabrir uma convenção já vinculada: aviso dos contratos que agora batem com ela e não estão vinculados, com o botão “Marcar esses”.'] },
   { numero: '1.50.6', data: '03/12/2026', itens: ['Assistente da CCT: contrato sem postos lidos é marcado quando o objeto cita uma função da convenção (ex.: “prestação de serviços de motorista” → Motorista).'] },
   { numero: '1.50.5', data: '03/12/2026', itens: ['Card de reajuste e relatório: o nº da CCT de referência aparece mesmo quando a IA recebeu a convenção em resumo (antes ficava só “CCT · data-base”).'] },
@@ -2803,7 +2804,7 @@ const Consult = {
     const mini = (titulo, coll, list, cols) => `<h4 class="sec">${titulo} <span class="count">${list.length}</span></h4>${list.length ? `<div data-mxw><div class="table-wrap"><table class="mini"><thead><tr>${cols.map(k => `<th>${esc(SCHEMAS[coll].fields.find(f => f.k === k).label.replace(/ \(R\$\)/, ''))}</th>`).join('')}</tr></thead><tbody>${mxItens(list.map(r => `<tr data-rel="${coll}:${r.id}">${cols.map(k => `<td>${UI.cell(SCHEMAS[coll].fields.find(f => f.k === k), r[k])}</td>`).join('')}</tr>`), 30)}</tbody></table></div>${mxBtn(list.length, 30, 'registro(s)')}</div>` : '<p class="muted small">Nenhum registro.</p>'}`;
     const m = UI.modal({
       title: `${c.codigo} · ${c.unidade || c.grupo || ''}`, sub: esc(c.tomador || ''), wide: true,
-      body: `<div class="kpis xs ac-kp">${AuditCons.vigKpi(c)}${AuditCons.reajKpi(c)}${(X => kpi('Valor mensal', X.v !== null ? fmtMoneyShort(X.v) : '—', X.v === null ? 'não identificado' : '').replace(/<\/div>\s*$/, AuditCons.fonteHtml(X) + '</div>'))(AuditCons.valor(c))}${(pa => kpi('Postos contratados', postos || pa || '—', custoPrev ? 'custo previsto ' + fmtMoneyShort(custoPrev) : !postos && pa ? 'segundo o contrato (IA)' : ''))((c.auditoria?.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0))}${kpi('Completude do cadastro', fmtPct(compl), filled + ' de ' + SCHEMAS.contratos.fields.length + ' campos', compl < .6 ? 'warn' : '')}</div>${AuditCons.barraHtml(c)}
+      body: `<div class="kpis xs ac-kp">${AuditCons.vigKpi(c)}${AuditCons.reajKpi(c)}${(X => kpi('Valor mensal', X.v !== null ? fmtMoneyShort(X.v) : '—', X.v === null ? 'não identificado' : '').replace(/<\/div>\s*$/, AuditCons.fonteHtml(X) + '</div>'))(AuditCons.valor(c))}${(pa => kpi('Postos contratados', postos || pa || '—', custoPrev ? 'custo previsto ' + fmtMoneyShort(custoPrev) : !postos && pa ? 'segundo o contrato (IA)' : ''))((n => { const vm = num(c.valorMensal); return vm && n > vm / 800 ? 0 : n; })((c.auditoria?.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0)))}${kpi('Completude do cadastro', fmtPct(compl), filled + ' de ' + SCHEMAS.contratos.fields.length + ' campos', compl < .6 ? 'warn' : '')}</div>${AuditCons.barraHtml(c)}
       ${Publica.fichaHtml(e, c)}${Consult.arquivosHtml(e, c, dc)}${(R => R.ok ? '' : `<div class="notice warn" style="margin-top:8px">${icon('alert')}<div><b>Convenção coletiva:</b> ${esc(R.txt)} ${R.cit && R.cit.length && R.sit === 'falta' ? CctSec.mteBtn(R.cit[0]) : ''} <a href="#/empresa/${e.id}/ccts" class="link small">ver a aba CCTs</a></div></div>`)(Controle.cctRef(c))}
       ${Consult.controleHtml(c)}
       <div class="detail-grid">${SCHEMAS.contratos.fields.filter(f => !['codigo'].includes(f.k)).map(f => `<div class="${f.type === 'long' ? 'full' : ''}"><span class="lbl">${esc(f.label)}</span>${f.type === 'long' && c[f.k] && !isGap(c[f.k]) ? esc(c[f.k]) : UI.cell(f, c[f.k])}</div>`).join('')}</div>
@@ -8256,7 +8257,7 @@ const AuditCons = {
       return { v: m1, fonte: src, nota: '', diverge: { o: 'valor mensal', tot: true, v: m2, txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês', `o valor da ${src} corresponde ao total de ${Mz.txt}`) } };
     if (c.retro && Math.abs((num(c.retro.valorMensal) || 0) - m1) < 1) X.nota = `fonte: planilha e ${c.retro.arquivo || 'tabela de repactuação'} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo da repactuação`;
     else if (m1 > m2) X.diverge = { o: 'valor mensal', v: m2, txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês (valor inicial)', 'se houve repactuação ou acréscimo, juntar o termo aditivo ou apostilamento') };
-    else X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '', txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês') };
+    else X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '', usar: !plan, txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês') };
     return X;
   },
   /** planilha de controle importada de verdade (a consolidação dos documentos também grava c.controle, mas não é planilha) */
@@ -8267,16 +8268,28 @@ const AuditCons = {
   corrigeValor(c) {
     if (AuditCons.temPlan(c) || !c.auditoria || c.auditoria.manual) return null;
     const X = AuditCons.valor(c), m1 = num(c.valorMensal), m2 = num(c.auditoria.valores?.mensal);
-    if (!X.diverge || m2 === null || !(X.diverge.tot || m1 === null || m1 < m2)) return null;
+    if (!X.diverge || m2 === null || !AuditCons.erroGrosso(c, m1, m2, X.diverge.tot)) return null;
     const ref = c.auditoria.valores?.ref || '';
     return { ...c, valorMensal: m2, ...(num(c.auditoria.valores?.global) !== null ? { valorAnual: num(c.auditoria.valores.global) } : {}),
-      correcoes: [...(c.correcoes || []), { campo: 'valor mensal', de: m1, para: m2, ref, fonte: AuditCons.docNome(c), em: new Date().toISOString() }] };
+      correcoes: [...(c.correcoes || []), { campo: 'valor mensal', de: m1, para: m2, deAnual: num(c.valorAnual), tot: !!X.diverge.tot, ref, fonte: AuditCons.docNome(c), em: new Date().toISOString() }] };
+  },
+  /** erro evidente do cadastro (não é repactuação nem aditivo): cadastro vazio, total do período no lugar do mensal,
+   *  ou valor do documento 3 vezes maior ou mais. Diferença menor fica para conferência (legenda vermelha + botão). */
+  erroGrosso: (c, m1, m2, tot) => !!tot || m1 === null || (m1 > 0 && m2 / m1 >= 3),
+  /** desfaz correções automáticas antigas que não seriam feitas pela regra atual */
+  desfazCorrecao(c) {
+    const k = (c.correcoes || []).filter(x => x.campo === 'valor mensal' && !x.manual).pop();
+    if (!k || Math.abs((num(c.valorMensal) || 0) - (k.para || 0)) > 1 || AuditCons.erroGrosso(c, k.de, k.para, k.tot)) return null;
+    return { ...c, valorMensal: k.de, valorAnual: k.deAnual ?? (k.de !== null ? Math.round(k.de * 12 * 100) / 100 : c.valorAnual), correcoes: (c.correcoes || []).filter(x => x !== k) };
   },
   /** aplica a correção acima aos contratos já analisados (uma vez por sessão e empresa) */
   async corrigeValores(e) {
     AuditCons._cv = AuditCons._cv || {}; if (AuditCons._cv[e.id]) return; AuditCons._cv[e.id] = 1;
+    const D = empRecs('contratos', e.id).map(AuditCons.desfazCorrecao).filter(Boolean);
+    if (D.length) await DB.save('contratos', D);
     const L = empRecs('contratos', e.id).map(AuditCons.corrigeValor).filter(Boolean);
-    if (L.length) { await DB.save('contratos', L); UI.toast(`${L.length} contrato(s) com o valor mensal corrigido pelo documento (o cadastro trazia outro valor).`, 'ok', 8000); App.render(true); }
+    if (L.length) await DB.save('contratos', L);
+    if (L.length || D.length) { UI.toast([L.length && `${L.length} contrato(s) com o valor mensal corrigido pelo documento`, D.length && `${D.length} correção(ões) automática(s) desfeita(s) para conferência (diferença pequena: pode ser repactuação ou aditivo)`].filter(Boolean).join(' · '), 'ok', 9000); App.render(true); }
   },
   /* ===== CONFERÊNCIA planilha/sistema × documentos =====
      O relatório mostra o dado da planilha/cadastro (é o que se audita). Se o documento lido pela IA confirma: ✓ verde.
@@ -8343,7 +8356,7 @@ const AuditCons = {
   fonteHtml(X) {
     if (!X) return '';
     const d = X.diverge, dt = d && !d.txt ? (d.o === 'vigência' ? `${d.ini ? fmtDate(d.ini) : '?'} a ${d.fim ? fmtDate(d.fim) : '?'}` : fmtMoney(d.v)) : '';
-    return `${X.ok && !d ? `<span class="conf-ok" title="${esc(X.okTit || 'confere com o documento juntado')}">✓</span>` : ''}${X.nota ? `<small class="fonte">(${esc(X.nota)})</small>` : ''}${d ? `<small class="diverge">⚠ ${esc(d.txt || `este valor diverge do apresentado no documento juntado${d.ref ? ` (${String(d.ref).slice(0, 90)})` : ''}: ${dt}`)}</small>` : ''}`;
+    return `${X.ok && !d ? `<span class="conf-ok" title="${esc(X.okTit || 'confere com o documento juntado')}">✓</span>` : ''}${X.nota ? `<small class="fonte">(${esc(X.nota)})</small>` : ''}${d ? `<small class="diverge">⚠ ${esc(d.txt || `este valor diverge do apresentado no documento juntado${d.ref ? ` (${String(d.ref).slice(0, 90)})` : ''}: ${dt}`)}${d.usar ? ` <button type="button" class="link small" data-usavalor="${d.v}">usar o valor do documento</button>` : ''}</small>` : ''}`;
   },
   /** achado da IA que a planilha desmente (ex.: "vigência encerrada sem aditivo", mas a planilha mostra prorrogado) */
   achadoNota(c, txt) {
@@ -8505,6 +8518,8 @@ const AuditCons = {
     return `${a?.alerta ? `<div class="notice bad">${icon('alert')}<div><b>Documentos inconsistentes:</b> ${esc(a.alerta)} A ficha de auditoria deste contrato pode misturar informações — corrija o vínculo e clique em “Analisar de novo”.</div></div>` : ''}<div class="ac-bar">${a ? `<span class="muted small">${icon('sparkle')} ${a.manual ? 'Quadro preenchido à mão' : 'Auditoria consultiva de ' + esc(fmtDateTime(a.em)) + ' · ' + (n => `${n.Alto} risco(s) alto, ${n.Médio} médio, ${n.Baixo} baixo`)(AuditCons.riscos(c))}</span>${a.manual ? '' : `<button type="button" class="btn ghost sm" id="acFicha">${icon('file')} Ver ficha completa</button>`}` : `<span class="muted small">${icon('sparkle')} Sem auditoria consultiva: a IA lê contrato, aditivos e apostilamentos e preenche vigência e reajuste.</span>`}<button type="button" class="btn ghost sm" id="acEdit">${icon('edit')} Corrigir</button><button type="button" class="btn ${a && !a.manual ? 'ghost' : 'primary'} sm" id="acRun">${icon('sparkle')} ${a && !a.manual ? 'Analisar de novo' : 'Auditoria consultiva (IA)'}</button></div>`;
   },
   bindCard(m, e, c, volta) {
+    $$('[data-usavalor]', m).forEach(b => b.addEventListener('click', async () => { const cur = DB.get('contratos', c.id) || c, v = num(b.dataset.usavalor); if (v === null) return;
+      await DB.save('contratos', { ...cur, valorMensal: v, correcoes: [...(cur.correcoes || []), { campo: 'valor mensal', de: num(cur.valorMensal), para: v, manual: true, por: Session.user?.email || '', em: new Date().toISOString() }] }); UI.toast('Valor mensal atualizado pelo documento.'); volta(); }));
     $('#acRun', m)?.addEventListener('click', async ev => { const b = ev.currentTarget; b.disabled = true; b.innerHTML = `${icon('sync', 'spin')} A IA está analisando os documentos… (até 5 min)`; try { await AuditCons.analisar(e, c); UI.toast('Auditoria consultiva concluída.'); volta(); } catch (er) { UI.toast('IA: ' + er.message, 'bad', 9000); b.disabled = false; b.innerHTML = `${icon('sparkle')} Tentar de novo`; } });
     $('#acFicha', m)?.addEventListener('click', () => AuditCons.ficha(e, DB.get('contratos', c.id) || c, volta));
     $('#acEdit', m)?.addEventListener('click', () => AuditCons.corrigir(e, DB.get('contratos', c.id) || c, volta));
