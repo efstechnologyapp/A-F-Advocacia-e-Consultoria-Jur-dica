@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.8';
+const APP_VERSAO = '1.49.9';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.9', data: '03/12/2026', itens: ['Assistente da CCT: a atividade da convenção só marca o contrato por palavra específica (ex.: transporte, limpeza) — “terceirização de serviços”, comum a todos os contratos, não marca mais.'] },
   { numero: '1.49.8', data: '03/12/2026', itens: ['Funções da CCT: “posto de portaria” casa com “Porteiro” e “posto de recepção” com “Recepcionista”.'] },
   { numero: '1.49.7', data: '03/12/2026', itens: ['Aba CCTs: base territorial sempre resumida (“PE — 127 municípios”), também quando a convenção traz a lista num texto só.'] },
   { numero: '1.49.6', data: '03/12/2026', itens: ['Abrangência da CCT: respeita a ressalva “exceto o município de …” (contrato nesse município fica de fora; órgão sem município no cadastro e com sede na capital excluída vem desmarcado para conferir).', 'Contrato de outro estado não é mais marcado para a CCT (ex.: Olinda/PE x “Olinda Nova do Maranhão/MA”): o município precisa casar pelo nome inteiro e a UF tem de ser a da base.'] },
@@ -4318,7 +4319,7 @@ const DocComum = {
     const pisoDe = p => { const w = DocComum._fn(p), h = DocComum.melhor(fCCT, w); return h && num(h.f.piso) ? ` (${h.f.funcao}: piso ${fmtMoney(h.f.piso)})` : ''; };
     if (cobertas.length) return { ok: true, motivo: `funções cobertas: ${cobertas.slice(0, 3).map(p => p + pisoDe(p)).join('; ')}${cobertas.length > 3 ? '…' : ''}${fora.length ? ` · fora da CCT: ${fora.slice(0, 2).join(', ')}` : ''}`, cobertas, fora };
     if (postos.length) return { ok: false, motivo: `nenhuma função do contrato consta na CCT (${postos.slice(0, 2).join(', ')})`, cobertas, fora };
-    const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4); return n.some(w => obj.includes(w.slice(0, 6))); });
+    const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4 && !/^(terceiriz|servic|prestac|empresa|atividad|geral|gerais|outros|demais|forneci|contrat|locacao|mao|obra|publica|privad)/.test(w)); /* palavras genéricas (terceirização de serviços) não identificam a atividade */ return n.some(w => obj.includes(w.slice(0, 6))); });
     if (atv) return { ok: true, motivo: `objeto do contrato é da atividade “${atv.atividade}” da CCT (postos ainda não lidos)`, cobertas, fora };
     return objOk ? { ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora } : { ok: null, motivo: 'sem postos nem objeto para conferir', cobertas, fora };
   },
