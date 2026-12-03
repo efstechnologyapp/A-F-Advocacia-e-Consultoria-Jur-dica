@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.45.5';
+const APP_VERSAO = '1.45.7';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.45.7', data: '03/12/2026', itens: ['Assistente da CCT: contrato com a cidade gravada como “CAMPINA GRANDE PB/PB” é reconhecido como Campina Grande; a conferência por contrato não grava mais a UF duplicada no tomador.'] },
+  { numero: '1.45.6', data: '03/12/2026', itens: ['Assistente da CCT: convenção só de alguns municípios (ex.: Campina Grande) não marca mais sozinho contratos estaduais ou federais em que esse município não aparece no cadastro — fica “confira”.'] },
   { numero: '1.45.5', data: '03/12/2026', itens: ['Documentos comuns: apostilamentos, aditivos e pedidos de repactuação que só citam a CCT no nome deixam de aparecer na lista “Documentos comuns a vários contratos” — continuam no próprio contrato. Na conferência por contrato, a convenção lida como “contrato” pela IA é gravada como convenção coletiva.'] },
   { numero: '1.45.4', data: '03/12/2026', itens: ['Conferência por contrato: o mesmo contrato com o CNPJ lido de jeitos diferentes nos aditivos não se divide mais; documentos sem nº vão para o contrato da mesma pasta; registro de CCT no nome do arquivo (PE000707.2024) não vira contrato; âmbito com a cidade e a UF corretas (Prefeitura de Recife - PE, Estado de Pernambuco) e o órgão sem o “Estado de …, através da”.'] },
   { numero: '1.45.3', data: '03/12/2026', itens: ['Conferência por contrato: botão “Baixar lista (Excel)” com os contratos identificados e cada documento (classificação, nº lido pela IA e grupo), para conferir fora do app.'] },
@@ -4235,7 +4237,7 @@ const DocComum = {
   /** a CCT cobre este contrato? { ok: true|false|null, motivo, cobertas, fora } */
   cobre(info, c) {
     if (!info) return { ok: null, motivo: '' };
-    const a = c.auditoria || {}, cidade = ((tomadorBase(c).match(/^Munic[ií]pio de (.+)$/) || [])[1] || '').replace(/\/[A-Z]{2}$/, '');
+    const a = c.auditoria || {}, cidade = ((tomadorBase(c).match(/^Munic[ií]pio de (.+)$/) || [])[1] || '').replace(/\/[A-Z]{2}$/, '').replace(/[\s-]+[A-Z]{2}$/, '').trim(); // "CAMPINA GRANDE PB/PB" → "CAMPINA GRANDE"
     const base = (info.baseTerritorial || []).map(norm).join(' | '), ufC = DocComum.ufContrato(c);
     // base só com o estado ("ES", "Espírito Santo", "Espírito Santo (ES)") = o estado todo
     const soEstado = x => { let r = norm(x); const u = DocComum.ufDe(x, true); if (!u) return false; r = r.replace(new RegExp('\\b(' + u.toLowerCase() + '|' + DocComum.UFS[u] + ')\\b', 'g'), ' '); return !r.replace(/\b(estado|do|de|da|em|no|na|todo|o|abrangencia|territorial)\b/g, ' ').replace(/[^a-z]/g, ''); };
@@ -4245,6 +4247,11 @@ const DocComum = {
       if (ufB && ufB !== ufC) return { ok: false, motivo: `contrato em ${ufC}, CCT de ${ufB}`, cobertas: [], fora: [] };
     } else if (base && cidade && !base.includes(norm(cidade))) return { ok: false, motivo: `${cidade} fora da base territorial da CCT`, cobertas: [], fora: [] };
     else if (base && !cidade && ufB && ufC && ufB !== ufC) return { ok: false, motivo: `contrato em ${ufC}, CCT de ${ufB}`, cobertas: [], fora: [] };
+    else if (base && !cidade) { // CCT só de alguns municípios e contrato estadual/federal: precisa achar o município no cadastro
+      const txtC = norm([c.tomador, c.unidade, c.objeto, c.observacoes, a.identificacao?.orgao, a.identificacao?.objeto, a.identificacao?.local].filter(Boolean).join(' '));
+      const munis = [...new Set((info.baseTerritorial || []).flatMap(x => norm(x).split(/[,;/()]|\se\s|\s-\s/)).map(x => x.replace(/\b(municipios?|cidades?|de|do|da|e)\b/g, ' ').replace(/\s+/g, ' ').trim()).filter(x => x.length > 3 && !soEstado(x)))];
+      if (munis.length && !munis.some(m => txtC.includes(m))) return { ok: null, motivo: `CCT só de ${munis.slice(0, 3).join(', ')}${munis.length > 3 ? '…' : ''} — não achei esse município no cadastro deste contrato; confira`, cobertas: [], fora: [] };
+    }
     const fCCT = DocComum.funcoesDe(info).map(f => ({ f, w: DocComum._fn(f.funcao) }));
     const postos = (a.postos || []).map(p => p.funcao).concat(DB.where('maoDeObra', m => m.empresaId === c.empresaId && m.contrato === c.codigo && !m.competencia).map(m => m.posto)).filter(Boolean);
     const cobertas = [], fora = [];
@@ -4731,6 +4738,7 @@ const Consolida = {
         natureza: 'Público', prazo: l.prazo, reajuste: l.reajuste, cct: x.cctVigente || x.sindicato || '', fiscal: l.fiscal, documentos: 'Sim – documento(s) anexado(s) no app', status: 'Cadastrado a partir dos documentos',
         aditivos: l.docs.filter(r => ['aditivo', 'apostil'].includes(r._k) && r.ia).map(r => `${Consolida.curto(r)}${r.ia.alteracoes ? ': ' + r.ia.alteracoes : ''}`).join('\n') };
       Controle.diffs(x, null).forEach(d => { if (d.k !== '_info') c[d.k] = d.novo; });
+      c.tomador = String(c.tomador || '').replace(/^(Munic[ií]pio de [^/–]+?)[\s-]+[A-Z]{2}\/([A-Z]{2})/, '$1/$2'); // "CAMPINA GRANDE PB/PB" → "CAMPINA GRANDE/PB"
       c.controle = { em, arquivo: 'consolidação dos documentos', cctVigente: x.cctVigente };
       if (x.vaFim) c.status = daysUntil(x.vaFim) >= 0 ? 'Vigente' : 'Vencido – verificar renovação';
       S.contratos.push(c);
