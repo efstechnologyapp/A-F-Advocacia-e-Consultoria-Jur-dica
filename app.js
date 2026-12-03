@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.6';
+const APP_VERSAO = '1.50.7';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.7', data: '03/12/2026', itens: ['Assistente da CCT, ao reabrir uma convenção já vinculada: aviso dos contratos que agora batem com ela e não estão vinculados, com o botão “Marcar esses”.'] },
   { numero: '1.50.6', data: '03/12/2026', itens: ['Assistente da CCT: contrato sem postos lidos é marcado quando o objeto cita uma função da convenção (ex.: “prestação de serviços de motorista” → Motorista).'] },
   { numero: '1.50.5', data: '03/12/2026', itens: ['Card de reajuste e relatório: o nº da CCT de referência aparece mesmo quando a IA recebeu a convenção em resumo (antes ficava só “CCT · data-base”).'] },
   { numero: '1.50.4', data: '03/12/2026', itens: ['Valor mensal corrigido pelo documento também nos contratos criados pela consolidação dos documentos (o app tratava a consolidação como se fosse planilha de controle).', 'Contrato com mais de uma CCT vigente vinculada: a de referência é a que o contrato cita (sem o falso aviso “a CCT vinculada é outra”).'] },
@@ -4432,8 +4433,8 @@ const DocComum = {
         return [c.codigo, citaW(c) && cb.ok !== true ? { ...cb, ok: true, motivo: `o contrato cita esta convenção (${regW})${cb.motivo && cb.ok === false ? ' — atenção: ' + cb.motivo : ''}` } : citaW(c) ? { ...cb, motivo: cb.motivo + ` · o contrato cita esta convenção (${regW})` } : cb]; }));
       if (!W.sel) { const v = W.d.valePara; W.sel = v && v.tipo === 'lista' && !DocComum._sug?.[W.d.id] ? v.contratos.slice() : cs.filter(c => av[c.codigo].ok === true).map(c => c.codigo); }
       const ordem = cs.slice().sort((a, b) => (av[b.codigo].ok === true) - (av[a.codigo].ok === true) || (av[b.codigo].ok === null) - (av[a.codigo].ok === null));
-      const naoBate = W.sel.filter(cod => av[cod] && av[cod].ok === false);
-      body = `${naoBate.length ? `<div class="notice warn">${icon('alert')}<div><b>${naoBate.length} contrato(s) marcados antes não batem com a CCT:</b> ${esc(naoBate.join(', '))}. <button type="button" class="btn ghost sm" id="wzDes">Desmarcar esses</button></div></div>` : ''}<p class="muted small" style="margin-top:0">O app marcou os contratos da categoria e da base territorial da convenção. Confira — o motivo está embaixo de cada um.</p>
+      const naoBate = W.sel.filter(cod => av[cod] && av[cod].ok === false), novos = W.d.valePara?.tipo === 'lista' ? cs.filter(c => av[c.codigo].ok === true && !W.sel.includes(c.codigo)).map(c => c.codigo) : [];
+      body = `${novos.length ? `<div class="notice soft">${icon('sparkle')}<div><b>${novos.length} contrato(s) batem com a CCT e não estão vinculados</b> (regras novas do app ou contratos novos): ${esc(novos.join(', '))}. <button type="button" class="btn ghost sm" id="wzNov">Marcar esses</button></div></div>` : ''}${naoBate.length ? `<div class="notice warn">${icon('alert')}<div><b>${naoBate.length} contrato(s) marcados antes não batem com a CCT:</b> ${esc(naoBate.join(', '))}. <button type="button" class="btn ghost sm" id="wzDes">Desmarcar esses</button></div></div>` : ''}<p class="muted small" style="margin-top:0">O app marcou os contratos da categoria e da base territorial da convenção. Confira — o motivo está embaixo de cada um.</p>
         <div class="dc-l dc-l1" id="wzL">${ordem.map(c => { const x = av[c.codigo]; return `<label class="chk"><input type="checkbox" value="${esc(c.codigo)}" ${W.sel.includes(c.codigo) ? 'checked' : ''}> <span><b>${esc(c.codigo)}</b> ${esc(c.numero || '')} <small class="muted">${esc(tomadorBase(c))}${c.unidade ? ' · ' + esc(c.unidade) : ''}</small>${x.motivo ? `<br><small class="${x.ok === true ? 't-ok' : x.ok === false ? 't-warn' : 'muted'}">${x.ok === true ? '✓' : x.ok === false ? '✗' : '?'} ${esc(x.motivo)}</small>` : ''}</span></label>`; }).join('')}</div>`;
       foot = `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn primary" id="wzNx">Continuar: ver o impacto →</button>`;
     } else if (W.etapa === 3) {
@@ -4473,6 +4474,7 @@ const DocComum = {
     $('#wzBk', m)?.addEventListener('click', () => { if (W.etapa === 2) W.sel = $$('#wzL input:checked', m).map(i => i.value); ir(W.etapa - 1); });
     $('#wzRel', m)?.addEventListener('click', () => { W.d = { ...W.d, cctInfo: null }; W.sel = null; DocComum._sug = { ...(DocComum._sug || {}), [W.d.id]: 1 }; DocComum._lerNoAssistente(e, W); });
     $('#wzStop', m)?.addEventListener('click', () => AuditCons.parar());
+    $('#wzNov', m)?.addEventListener('click', () => { const ja = $$('#wzL input:checked', m).map(i => i.value); const add = $$('#wzL input', m).filter(i => !i.checked && /t-ok/.test(i.closest('label').innerHTML)).map(i => i.value); W.sel = [...new Set(ja.concat(add))]; ir(2); });
     $('#wzDes', m)?.addEventListener('click', () => { const nb = new Set(W.sel.filter(cod => DocComum.cobre(info, cs.find(c => c.codigo === cod) || {}).ok === false)); W.sel = $$('#wzL input:checked', m).map(i => i.value).filter(v => !nb.has(v)); ir(2); });
     $('#wzPn', m)?.addEventListener('click', () => { UI.closeModal(); location.hash = `#/empresa/${e.id}/painel`; });
     $('#wzRp', m)?.addEventListener('click', () => Report.dialog(e));
