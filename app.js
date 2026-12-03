@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.5';
+const APP_VERSAO = '1.50.6';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.6', data: '03/12/2026', itens: ['Assistente da CCT: contrato sem postos lidos é marcado quando o objeto cita uma função da convenção (ex.: “prestação de serviços de motorista” → Motorista).'] },
   { numero: '1.50.5', data: '03/12/2026', itens: ['Card de reajuste e relatório: o nº da CCT de referência aparece mesmo quando a IA recebeu a convenção em resumo (antes ficava só “CCT · data-base”).'] },
   { numero: '1.50.4', data: '03/12/2026', itens: ['Valor mensal corrigido pelo documento também nos contratos criados pela consolidação dos documentos (o app tratava a consolidação como se fosse planilha de controle).', 'Contrato com mais de uma CCT vigente vinculada: a de referência é a que o contrato cita (sem o falso aviso “a CCT vinculada é outra”).'] },
   { numero: '1.50.3', data: '03/12/2026', itens: ['Abrangência da CCT: órgão estadual ou federal sem município no cadastro é considerado na capital (sede) — marcado se a CCT cobre a capital e as funções batem, com o aviso “considerado São Luís (sede); confira”. Unidades do interior (subseção, campus, regional) não entram nessa regra.'] },
@@ -4334,9 +4335,12 @@ const DocComum = {
     const pisoDe = p => { const w = DocComum._fn(p), h = DocComum.melhor(fCCT, w); return h && num(h.f.piso) ? ` (${h.f.funcao}: piso ${fmtMoney(h.f.piso)})` : ''; };
     if (cobertas.length) return P({ ok: true, motivo: `funções cobertas: ${cobertas.slice(0, 3).map(p => p + pisoDe(p)).join('; ')}${cobertas.length > 3 ? '…' : ''}${fora.length ? ` · fora da CCT: ${fora.slice(0, 2).join(', ')}` : ''}`, cobertas, fora });
     if (postos.length) return P({ ok: false, motivo: `nenhuma função do contrato consta na CCT (${postos.slice(0, 2).join(', ')})`, cobertas, fora });
+    // sem postos lidos: a função da CCT escrita no objeto do contrato ("serviços de motorista" → Motorista)
+    const fobj = fCCT.find(x => x.w.size && [...x.w].every(w => new RegExp('\\b' + w).test(obj)));
+    if (fobj) return P({ ok: true, motivo: `objeto do contrato cita a função “${fobj.f.funcao}” da CCT${num(fobj.f.piso) ? ' (piso ' + fmtMoney(fobj.f.piso) + ')' : ''} — postos ainda não lidos`, cobertas, fora });
     const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4 && !/^(terceiriz|servic|prestac|empresa|atividad|geral|gerais|outros|demais|forneci|contrat|locacao|mao|obra|publica|privad)/.test(w)); /* palavras genéricas (terceirização de serviços) não identificam a atividade */ return n.some(w => obj.includes(w.slice(0, 6))); });
     if (atv) return P({ ok: true, motivo: `objeto do contrato é da atividade “${atv.atividade}” da CCT (postos ainda não lidos)`, cobertas, fora });
-    return P(objOk ? { ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora } : { ok: null, motivo: 'sem postos nem objeto para conferir', cobertas, fora });
+    return P(objOk ? { ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora } : { ok: null, motivo: obj ? 'postos ainda não lidos e o objeto não cita função desta CCT' : 'sem postos nem objeto para conferir', cobertas, fora });
   },
   abrir(e, d, volta) {
     const cs = empRecs('contratos', e.id).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
