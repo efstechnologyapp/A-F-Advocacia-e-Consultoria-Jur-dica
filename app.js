@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.6';
+const APP_VERSAO = '1.49.7';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.7', data: '03/12/2026', itens: ['Aba CCTs: base territorial sempre resumida (“PE — 127 municípios”), também quando a convenção traz a lista num texto só.'] },
   { numero: '1.49.6', data: '03/12/2026', itens: ['Abrangência da CCT: respeita a ressalva “exceto o município de …” (contrato nesse município fica de fora; órgão sem município no cadastro e com sede na capital excluída vem desmarcado para conferir).', 'Contrato de outro estado não é mais marcado para a CCT (ex.: Olinda/PE x “Olinda Nova do Maranhão/MA”): o município precisa casar pelo nome inteiro e a UF tem de ser a da base.'] },
   { numero: '1.49.5', data: '03/12/2026', itens: ['Assistente da CCT: “Tentar de novo” mostra a tela de leitura na hora (antes a nova leitura corria sem aviso).'] },
   { numero: '1.49.4', data: '03/12/2026', itens: ['Corrigida a auditoria que dava erro em todos os contratos (“não tem PDF no Drive”): a lista de arquivos enviados à IA tinha deixado de ser montada ao separar as CCTs vencidas.', 'Assistente da CCT: o motivo de cada erro aparece no resultado.'] },
@@ -4660,7 +4661,7 @@ const CctSec = {
     const reg = d => d.cctInfo?.numero ? CctSec.regs(d.cctInfo.numero)[0] || d.cctInfo.numero : CctSec.regs(d.arquivo)[0] || '';
     const L = ccts.map(d => { const f = CctSec.fim(d.cctInfo), venc = f && f < hoje; const vinc = d.valePara ? (d.valePara.tipo === 'lista' ? (d.valePara.contratos || []).length : d.valePara.tipo === 'tomador' ? cs.filter(c => tomadorBase(c) === d.valePara.grupo).length : 1) : 0; return { d, r: reg(d), f, venc, vinc, lida: !!d.cctInfo }; })
       .sort((a, b) => (a.venc - b.venc) || String(b.f).localeCompare(String(a.f)));
-    const base = i => { const b = i?.baseTerritorial || []; if (b.length <= 3) return b.join(', ') || '—'; const u = DocComum.ufDe(b.join(' '), true); return `${u || ''}${u ? ' — ' : ''}${b.length} municípios`; };
+    const base = i => { const b = (i?.baseTerritorial || []).flatMap(x => String(x).split(/\s*[,;]\s*/)).filter(Boolean); if (b.length <= 3) return b.join(', ') || '—'; const u = DocComum.ufDe(b.join(' '), true); return `${u || ''}${u ? ' — ' : ''}${b.length} municípios`; };
     const linha = x => { const i = x.d.cctInfo; return `<tr class="${x.venc ? 'mut' : ''}"><td><b>${esc(x.r || '—')}</b><small>${esc(i?.categoria || x.d.arquivo || '')}</small></td><td>${esc([i?.sindicatoLaboral, i?.sindicatoPatronal].filter(Boolean).join(' × ') || '—')}</td>
       <td>${!i ? '<span class="cs-bd q">não lida</span>' : x.venc ? `<span class="cs-bd x">vencida</span><small>${fmtDate(x.f)}</small>` : x.f ? `<span class="cs-bd v">vigente</span><small>até ${fmtDate(x.f)}</small>` : `<span class="cs-bd q">vigência?</span><small>${esc(i.vigencia || '')}</small>`}</td>
       <td>${esc(base(i))}</td><td>${x.venc ? (x.vinc ? `${x.vinc} (histórico, sem efeito)` : '<span class="muted">histórico</span>') : x.vinc ? `<b>${x.vinc}</b> vinculado(s)` : '<span class="muted">nenhum</span>'}</td><td><button type="button" class="link small" data-cctver="${esc(x.d.id)}">${x.venc ? 'Ver' : x.vinc ? 'Ver / alterar' : 'Definir vinculados'}</button><br><small class="muted" title="${esc(x.d.arquivo || '')}">${esc(String(x.d.arquivo || '').slice(0, 40))}${x.d._copias > 1 ? ` · ${x.d._copias} cópias` : ''}</small></td></tr>`; };
