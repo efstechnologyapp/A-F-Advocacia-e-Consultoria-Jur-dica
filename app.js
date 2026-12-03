@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.47.0';
+const APP_VERSAO = '1.47.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.47.1', data: '03/12/2026', itens: ['Seção de CCTs: pedidos de repactuação e análises que citam a CCT não aparecem mais como convenção; o aviso “parece convenção” não se repete para cópias do mesmo arquivo e “marcar como convenção” acerta todas as cópias.'] },
   { numero: '1.47.0', data: '03/12/2026', itens: ['CCT de referência de cada contrato: o app confere se a convenção juntada e vinculada é a vigente e se cobre a base territorial e a categoria profissional do contrato; se não, mostra em vermelho o motivo (não juntada, juntada e não vinculada, vencida, fora da abrangência territorial ou profissional, diferente da citada) e o registro que o contrato cita.', 'Aparece no relatório (carteira, repactuação por CCT e quadro-resumo em Cobertura documental e limitações), no parecer conclusivo da IA, nos pontos de atenção do painel e na ficha do contrato.'] },
   { numero: '1.46.0', data: '03/12/2026', itens: ['Aba Documentos: seção própria “Convenções coletivas (CCTs)” — registro, categoria, sindicatos, vigência (vigente/vencida), base territorial e contratos vinculados, com “Definir vinculados” abrindo o assistente; as vencidas ficam recolhidas.', 'Nova lista “CCTs citadas nos contratos e ainda não juntadas”: os registros que os contratos citam sem PDF juntado, com os contratos de cada um; e aviso para marcar como convenção o PDF que entrou com outro tipo.'] },
   { numero: '1.45.7', data: '03/12/2026', itens: ['Assistente da CCT: contrato com a cidade gravada como “CAMPINA GRANDE PB/PB” é reconhecido como Campina Grande; a conferência por contrato não grava mais a UF duplicada no tomador.'] },
@@ -4173,7 +4174,7 @@ const Vinculos = {
  * { tipo: 'tomador', grupo: 'Município de X' } ou { tipo: 'lista', contratos: ['GT-001', …] }. */
 const DocComum = {
   /** documento de UM contrato que só cita a CCT no nome (apostilamento, aditivo, pedido de repactuação): não é comum */
-  soDoContrato: d => !/conven[cç][aã]o coletiva|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b|controle de contratos/i.test(d.tipo || '') && /apostil|aditivo ao contrato|termo aditivo|contrato\s*n|solicita|pedido|requer|repactua|reequil|protocol|of[ií]cio|planilha de custos/i.test(d.arquivo || ''),
+  soDoContrato: d => !/conven[cç][aã]o coletiva|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b|controle de contratos/i.test(d.tipo || '') && /apostil|aditivo ao contrato|termo aditivo|contrato\s*n|solicita|pedido|requer|repactua|reequil|protocol|of[ií]cio|planilha de custos|an[aá]lise|parecer|nota t[eé]cnica|mem[oó]ria de c[aá]lculo|c[aá]lculo|impacto/i.test(d.arquivo || ''),
   ehComum: d => (d.tabela || []).length > 1 || (!DocComum.soDoContrato(d) && /conven[cç][aã]o coletiva|\bcct\b|acordo coletivo|diss[ií]dio|ata de registro|\barp\b|\bedital\b|controle de contratos/i.test((d.tipo || '') + ' ' + (d.arquivo || ''))),
   vale(d, c) {
     const v = d.valePara;
@@ -4438,7 +4439,7 @@ const DocComum = {
   /** aviso na aba Documentos */
   avisoHtml(e) {
     const cct = d => DocComum.ehCCT(d) && !DocComum.soDoContrato(d); // as convenções têm seção própria (CctSec)
-    const sem = DocComum.semAbrangencia(e).filter(d => !cct(d)), com = empRecs('documentos', e.id).filter(d => d.valePara && !cct(d));
+    const sem = DocComum.semAbrangencia(e).filter(d => !cct(d)), com = empRecs('documentos', e.id).filter(d => d.valePara && !cct(d) && !DocComum.soDoContrato(d));
     if (!sem.length && !com.length) return '';
     return `<div class="notice ${sem.length ? 'warn' : 'soft'}">${icon(sem.length ? 'alert' : 'file')}<div><b>Documentos comuns a vários contratos</b> (convenção coletiva, tabela de repactuação, ata, edital…):<ul class="plain dc-av">${[...sem, ...com].map(d => `<li>${icon('file')} ${esc(d.arquivo || d.tipo || 'documento')} — <span class="${d.valePara ? '' : 't-warn'}">${d.valePara ? 'vale para ' + esc(DocComum.rotulo(d)) : 'ligado só ao ' + esc(d.contrato || '—')}</span> <button type="button" class="link small" data-dgver="${esc(d.id)}">${d.valePara ? 'Ver / alterar vinculados' : 'Definir vinculados'}</button></li>`).join('')}</ul></div></div>`;
   }
@@ -4549,7 +4550,7 @@ window.addEventListener('beforeunload', ev => { if (Docs._ini || Docs._pend) { e
 const CctSec = {
   /** "PE000080/2026", "PE 1228/2025", "PE122/2024", "PE000707.2024" → "PE000080/2026" */
   regs(t) { return [...String(t || '').matchAll(/\b([A-Z]{2})\s*0*(\d{1,6})\s*[./-]\s*(20\d{2})\b/g)].filter(m => DocComum.UFS[m[1]]).map(m => `${m[1]}${m[2].padStart(6, '0')}/${m[3]}`); },
-  ehCCT: d => (DocComum.ehCCT(d) && !DocComum.soDoContrato(d)) || /conven[cç][aã]o coletiva|acordo coletivo/i.test(d.tipo || '') || !!d.cctInfo,
+  ehCCT: d => !DocComum.soDoContrato(d) && ((DocComum.ehCCT(d)) || /conven[cç][aã]o coletiva|acordo coletivo/i.test(d.tipo || '') || !!d.cctInfo),
   fim(info) { const ds = [...String(info?.vigencia || '').matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)]; if (!ds.length) return ''; const m = ds[ds.length - 1]; return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; },
   html(e) {
     const docs = empRecs('documentos', e.id), ccts = docs.filter(CctSec.ehCCT), hoje = todayISO(), cs = empRecs('contratos', e.id);
@@ -4564,7 +4565,7 @@ const CctSec = {
     // citadas nos contratos e não juntadas
     const temReg = new Set(L.map(x => x.r).filter(Boolean)), cit = {}, semReg = [];
     cs.forEach(c => { const t = [c.cct, c.controle?.cctVigente, c.auditoria?.cct?.numero, c.sindicato].filter(Boolean).join(' '); const rs = [...new Set(CctSec.regs(t))]; if (rs.length) rs.forEach(r => { if (!temReg.has(r)) (cit[r] = cit[r] || []).push(c); }); else if (t.trim() && !L.some(x => x.vinc && DocComum.vale(x.d, c))) semReg.push(c); });
-    const malTipo = docs.filter(d => !CctSec.ehCCT(d) && CctSec.regs(d.arquivo).length && !/apostil|aditivo|solicita|pedido|repactua|contrato\s*n/i.test(d.arquivo || ''));
+    const vistos = new Set(), malTipo = docs.filter(d => !CctSec.ehCCT(d) && CctSec.regs(d.arquivo).length && !DocComum.soDoContrato(d) && !vistos.has(norm(d.arquivo)) && vistos.add(norm(d.arquivo)));
     const nomeC = c => { const t = String(c.tomador || ''), org = t.includes(' – ') ? t.split(' – ').slice(1).join(' – ') : t, cid = (t.match(/^Munic[ií]pio de ([^/–]+)/) || [])[1]; return `${cid ? cid.trim() + ' · ' : ''}${(c.unidade || org).slice(0, 40)} ${c.numero || ''}`.trim(); };
     const faltam = Object.entries(cit).sort((a, b) => b[1].length - a[1].length || b[0].slice(-4).localeCompare(a[0].slice(-4)));
     if (!L.length && !faltam.length && !malTipo.length) return '';
@@ -4581,7 +4582,7 @@ const CctSec = {
   bind(e, host) {
     $$('[data-cctver]', host).forEach(b => b.onclick = () => { const d = DB.get('documentos', b.dataset.cctver); if (d) DocComum.assistente(e, d, d.cctInfo ? 2 : undefined); });
     $$('[data-cctven]', host).forEach(b => b.onclick = () => { $$('[data-cctv]', host).forEach(t => t.hidden = !t.hidden); });
-    $$('[data-cctfix]', host).forEach(b => b.onclick = async () => { const d = DB.get('documentos', b.dataset.cctfix); if (!d) return; await DB.save('documentos', { ...d, tipo: 'Convenção coletiva de trabalho', contrato: '' }); UI.toast('Marcado como convenção coletiva. Clique em “Definir vinculados” para a IA ler e sugerir os contratos.', 'ok', 8000); App.render(true); });
+    $$('[data-cctfix]', host).forEach(b => b.onclick = async () => { const d = DB.get('documentos', b.dataset.cctfix); if (!d) return; const iguais = empRecs('documentos', e.id).filter(x => norm(x.arquivo) === norm(d.arquivo)); await DB.save('documentos', iguais.map(x => ({ ...x, tipo: 'Convenção coletiva de trabalho', contrato: '' }))); UI.toast('Marcado como convenção coletiva. Clique em “Definir vinculados” para a IA ler e sugerir os contratos.', 'ok', 8000); App.render(true); });
   }
 };
 /* =====================================================================
