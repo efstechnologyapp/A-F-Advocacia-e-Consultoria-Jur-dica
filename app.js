@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.45.2';
+const APP_VERSAO = '1.45.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.45.3', data: '03/12/2026', itens: ['Conferência por contrato: botão “Baixar lista (Excel)” com os contratos identificados e cada documento (classificação, nº lido pela IA e grupo), para conferir fora do app.'] },
   { numero: '1.45.2', data: '03/12/2026', itens: ['Conferência por contrato: o nº de registro da CCT (ex.: PE000707/2024) e os termos aditivos de convenção não viram mais “contrato”; grupos sem o contrato juntado (só aditivos, apostilamentos ou pedidos) vêm desmarcados, e os documentos deles entram como documentos da empresa.'] },
   { numero: '1.45.1', data: '02/12/2026', itens: ['Assistente da convenção coletiva: se a IA não conseguir ler a CCT, o assistente mostra o erro e o botão “Tentar de novo”, em vez de repetir a leitura sozinho sem parar.'] },
   { numero: '1.45.0', data: '02/12/2026', itens: ['Cadastro de empresa pelos documentos sem planilha: no fim, o app junta as leituras da IA por contrato (contrato, aditivos, apostilamentos e pedidos de repactuação) e monta cada contrato no formato da planilha de controle — âmbito, vigência total e atual, valores, postos, CCT, status da repactuação por ano e o histórico dos instrumentos — num quadro único para conferir; “Criar contratos” grava tudo com os documentos ligados.', 'Se vier a planilha de controle junto, ela continua tendo prioridade; “Ver arquivo a arquivo” abre a revisão detalhada.'] },
@@ -4664,12 +4665,22 @@ const Consolida = {
       ${soltos.length ? `<details class="cq-sem" open><summary><b>${soltos.length} documento(s) sem nº de contrato identificado</b> — escolha o contrato ou deixe como documento da empresa</summary><table class="mini">${soltos.map((r, i) => `<tr><td>${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.nome)}</a>` : esc(r.nome)}<br><small class="muted">${esc(r.ia?.tipo || 'não lido')}</small></td><td><select data-cqs="${i}">${opts}</select></td></tr>`).join('')}</table></details>` : ''}
       ${comuns.length ? `<details class="cq-sem"><summary><b>${comuns.length} documento(s) comum(ns)</b> (CCTs, atas, editais): entram como documentos da empresa; a abrangência de cada CCT é conferida depois, como hoje</summary><p class="small">${comuns.map(r => esc(r.nome)).join(' · ')}</p></details>` : ''}
       <p class="muted small" style="margin-top:10px">Cada contrato é criado com os dados acima, o histórico dos instrumentos nas observações, os postos e as obrigações do contrato e todos os documentos ligados. Faturamento mensal e contatos ficam em branco (não constam dos documentos). Corrija depois pelo cadastro do contrato, se precisar.</p>`,
-      foot: `<span class="muted small">Desmarque um contrato para não criá-lo agora</span><span class="sp"></span><button class="btn ghost" id="cqArq">Ver arquivo a arquivo</button><button class="btn primary" id="cqOk">${icon('check')} Criar ${nM} contrato(s)</button>` });
+      foot: `<span class="muted small">Desmarque um contrato para não criá-lo agora</span><span class="sp"></span><button class="btn ghost" id="cqXls">${icon('download')} Baixar lista (Excel)</button><button class="btn ghost" id="cqArq">Ver arquivo a arquivo</button><button class="btn primary" id="cqOk">${icon('check')} Criar ${nM} contrato(s)</button>` });
     m.classList.add('cq-modal');
     $$('[data-cqd]', m).forEach(b => b.onclick = () => { const t = $(`[data-cqh="${b.dataset.cqd}"]`, m); t.hidden = !t.hidden; });
     const conta = () => { const n = $$('[data-cq]:checked', m).length; $('#cqOk', m).innerHTML = `${icon('check')} Criar ${n} contrato(s)`; };
     $$('[data-cq]', m).forEach(c => c.onchange = conta);
     $('#cqArq', m).onclick = () => Docs.revisar(e, res, erros, true);
+    $('#cqXls', m).onclick = () => {
+      const d = v => isISO(v) ? fmtDate(v) : (v || '');
+      const ct = L.map(l => [l.marcado ? 'sim' : 'não', l.n, l.x.numero, l.x.contratante, l.x.ambito, l.unidade, d(l.x.vtIni), d(l.x.vtFim), d(l.x.vaIni), d(l.x.vaFim), l.x.valorMensal, l.postos, l.x.cctVigente, [...l.flags, ...l.amar].join(' · '), l.docs.length, l.docs.map(r => C.ROT[r._k]).join(' | '), l.docs.map(r => r.nome).join(' | ')]);
+      const grp = r => { const l = L.find(l => l.docs.includes(r)); return l ? l.n : r._k === 'comum' ? '(comum)' : '(sem nº)'; };
+      const ds = res.map(r => { const ia = r.ia || {}; return [r.nome, r.path || '', C.ROT[r._k] || '', ia.tipo || '', ia.numeroContrato || '', ia.numeroAditivo || '', grp(r), ia.tomador || '', ia.cnpjTomador || '', ia.unidade || '', d(C.dt(ia.inicio)), d(C.dt(ia.fim)), num(ia.valorMensal), num(ia.valorAnual), ia.prazo || '', ia.cct || '', ia.alteracoes || '', r.iaErro || r.erro || '']; });
+      download(XLSX.write([
+        { name: 'Contratos', headers: ['Marcado', 'Chave', 'Nº', 'Contratante', 'Âmbito', 'Unidade', 'Vig. total início', 'Vig. total limite', 'Vig. atual início', 'Vig. atual fim', 'Valor mensal', 'Postos', 'CCT', 'Pendências', 'Nº docs', 'Tipos', 'Arquivos'], types: [, , , , , , , , , , 'money'], rows: ct },
+        { name: 'Documentos', headers: ['Arquivo', 'Caminho', 'Classificação', 'Tipo (IA)', 'Nº contrato (IA)', 'Nº aditivo (IA)', 'Grupo', 'Tomador', 'CNPJ tomador', 'Unidade', 'Início', 'Fim', 'Valor mensal', 'Valor anual', 'Prazo', 'CCT', 'Alterações', 'Erro'], types: [, , , , , , , , , , , , 'money', 'money'], rows: ds }
+      ]), `Conferencia_${(e.fantasia || e.razao).replace(/[^\w]+/g, '_')}_${todayISO()}.xlsx`);
+    };
     $('#cqOk', m).onclick = async () => {
       const b = $('#cqOk', m); b.disabled = true; b.innerHTML = icon('sync', 'spin') + ' Criando…';
       try { await Consolida.aplicar(e, L, comuns, soltos, m); } catch (err) { b.disabled = false; conta(); UI.toast('Não consegui criar: ' + err.message, 'bad', 9000); }
