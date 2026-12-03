@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.45.4';
+const APP_VERSAO = '1.45.5';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.45.5', data: '03/12/2026', itens: ['Documentos comuns: apostilamentos, aditivos e pedidos de repactuação que só citam a CCT no nome deixam de aparecer na lista “Documentos comuns a vários contratos” — continuam no próprio contrato. Na conferência por contrato, a convenção lida como “contrato” pela IA é gravada como convenção coletiva.'] },
   { numero: '1.45.4', data: '03/12/2026', itens: ['Conferência por contrato: o mesmo contrato com o CNPJ lido de jeitos diferentes nos aditivos não se divide mais; documentos sem nº vão para o contrato da mesma pasta; registro de CCT no nome do arquivo (PE000707.2024) não vira contrato; âmbito com a cidade e a UF corretas (Prefeitura de Recife - PE, Estado de Pernambuco) e o órgão sem o “Estado de …, através da”.'] },
   { numero: '1.45.3', data: '03/12/2026', itens: ['Conferência por contrato: botão “Baixar lista (Excel)” com os contratos identificados e cada documento (classificação, nº lido pela IA e grupo), para conferir fora do app.'] },
   { numero: '1.45.2', data: '03/12/2026', itens: ['Conferência por contrato: o nº de registro da CCT (ex.: PE000707/2024) e os termos aditivos de convenção não viram mais “contrato”; grupos sem o contrato juntado (só aditivos, apostilamentos ou pedidos) vêm desmarcados, e os documentos deles entram como documentos da empresa.'] },
@@ -4163,7 +4164,9 @@ const Vinculos = {
  * O documento continua ligado a um contrato (campo "contrato"), e "valePara" estende a outros:
  * { tipo: 'tomador', grupo: 'Município de X' } ou { tipo: 'lista', contratos: ['GT-001', …] }. */
 const DocComum = {
-  ehComum: d => (d.tabela || []).length > 1 || /conven[cç][aã]o coletiva|\bcct\b|acordo coletivo|diss[ií]dio|ata de registro|\barp\b|\bedital\b|controle de contratos/i.test((d.tipo || '') + ' ' + (d.arquivo || '')),
+  /** documento de UM contrato que só cita a CCT no nome (apostilamento, aditivo, pedido de repactuação): não é comum */
+  soDoContrato: d => !/conven[cç][aã]o coletiva|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b|controle de contratos/i.test(d.tipo || '') && /apostil|aditivo ao contrato|termo aditivo|contrato\s*n|solicita|pedido|requer|repactua|reequil|protocol|of[ií]cio|planilha de custos/i.test(d.arquivo || ''),
+  ehComum: d => (d.tabela || []).length > 1 || (!DocComum.soDoContrato(d) && /conven[cç][aã]o coletiva|\bcct\b|acordo coletivo|diss[ií]dio|ata de registro|\barp\b|\bedital\b|controle de contratos/i.test((d.tipo || '') + ' ' + (d.arquivo || ''))),
   vale(d, c) {
     const v = d.valePara;
     // abrangência definida (tomador ou lista): vale só para esses — inclusive o contrato a que o arquivo foi juntado
@@ -4720,7 +4723,7 @@ const Consolida = {
     const cs = empRecs('contratos', e.id); let seq = cs.map(c => +(String(c.codigo).match(/(\d+)$/) || [0, 0])[1]).reduce((a, n) => Math.max(a, n), 0);
     const sig = e.sigla || 'CT', em = new Date().toISOString(), S = { contratos: [], documentos: [], maoDeObra: [], obrigacoes: [], aditivos: [] };
     const doc = (r, c) => { const ia = r.ia || {}, ant = empRecs('documentos', e.id).find(d => norm(String(d.arquivo || '').replace(/\(\d+\)/g, '')) === norm(r.nome.replace(/\(\d+\)/g, '')));
-      S.documentos.push(Object.assign(ant ? clone(ant) : { empresaId: e.id }, { contrato: c?.codigo || '', tomador: c?.tomador || ia.tomador || '', tipo: ia.tipo || Consolida.ROT[r._k] || 'Documento', numero: ia.numeroContrato || '', arquivo: r.nome, link: r.link || ant?.link || '', caminho: r.path,
+      S.documentos.push(Object.assign(ant ? clone(ant) : { empresaId: e.id }, { contrato: c?.codigo || '', tomador: c?.tomador || ia.tomador || '', tipo: r._k === 'comum' && !/conven|acordo|diss[ií]dio|ata de registro|edital|tabela|controle/i.test(ia.tipo || '') ? (/\bata\b|\barp\b/i.test(r.nome) ? 'Ata de registro de preços' : /edital/i.test(r.nome) ? 'Edital' : 'Convenção coletiva de trabalho') : ia.tipo || Consolida.ROT[r._k] || 'Documento', numero: ia.numeroContrato || '', arquivo: r.nome, link: r.link || ant?.link || '', caminho: r.path,
         paginas: ia.paginas || null, pecas: (ia.pecas || []).filter(x => x && x.tipo), legibilidade: r.ia ? 'Lido por IA (' + (ia.legibilidade || 'ok') + ')' : 'Não lido', limitacao: r.ia ? 'Dados extraídos por IA — conferir no documento' : '' })); };
     L.forEach((l, i) => {
       if (!sel.has(i)) { l.docs.forEach(r => doc(r, null)); return; }
