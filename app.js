@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.2';
+const APP_VERSAO = '1.50.4';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.4', data: '03/12/2026', itens: ['Valor mensal corrigido pelo documento também nos contratos criados pela consolidação dos documentos (o app tratava a consolidação como se fosse planilha de controle).', 'Contrato com mais de uma CCT vigente vinculada: a de referência é a que o contrato cita (sem o falso aviso “a CCT vinculada é outra”).'] },
+  { numero: '1.50.3', data: '03/12/2026', itens: ['Abrangência da CCT: órgão estadual ou federal sem município no cadastro é considerado na capital (sede) — marcado se a CCT cobre a capital e as funções batem, com o aviso “considerado São Luís (sede); confira”. Unidades do interior (subseção, campus, regional) não entram nessa regra.'] },
   { numero: '1.50.2', data: '03/12/2026', itens: ['Cadastro feito pelos documentos (sem planilha de controle): quando a auditoria lê no contrato um valor mensal maior que o do cadastro (ou o cadastro trouxe o total do período), o valor é corrigido sozinho, com a nota “corrigido pelo documento — o cadastro trazia …”. Vale também para os contratos já analisados, ao abrir a empresa.'] },
   { numero: '1.50.1', data: '03/12/2026', itens: ['Auditoria consultiva: ao clicar em “Analisar”, abre o painel de progresso no meio da tela (contrato a contrato, com a CCT de referência e a repactuação de cada um, erros com o motivo e “Tentar de novo”). Minimiza para o selo do canto, e “abrir” volta ao painel.'] },
   { numero: '1.50.0', data: '03/12/2026', itens: ['Auditoria consultiva mais leve: as convenções já lidas pelo app vão para a IA como resumo (pisos das funções do contrato, benefícios, vigência e data-base), não mais o PDF inteiro — evita o “servidor demorou demais” em contratos com várias CCTs.', 'Contrato que estourar o tempo é tentado de novo automaticamente no fim da fila.'] },
@@ -2782,7 +2784,7 @@ const Consult = {
   controleHtml(c) {
     if (!c.controle && !(c.repact || []).length) return c.retro ? `<h4 class="sec">Repactuação e retroativos</h4>${TabelaCt.html(c)}` : '';
     const R = Controle.renov(c), anos = [...new Set([...Controle.ANOS(), ...(c.repact || []).map(r => +r.ano)])].sort();
-    return `<h4 class="sec">Renovação e repactuação <small class="muted">· planilha de controle${c.controle?.em ? ' de ' + fmtDateTime(c.controle.em) : ''}</small></h4>
+    return `<h4 class="sec">Renovação e repactuação <small class="muted">· ${AuditCons.temPlan(c) ? 'planilha de controle' : 'montado a partir dos documentos'}${c.controle?.em ? ' em ' + fmtDateTime(c.controle.em) : ''}</small></h4>
       <div class="ct-box">${R ? `<div><span class="pill ${R.cls}">${esc(R.rot)}</span> <small class="muted">${isISO(c.fim) ? `vigência atual até ${fmtDate(c.fim)}` : ''}${isISO(c.vigTotalFim) ? ` · vigência total até ${fmtDate(c.vigTotalFim)}` : ''}${R.prev ? ` · pedir renovação até ${fmtDate(R.prev)}` : ''}${isISO(c.renovEnvio) ? ` · pedido enviado em ${fmtDate(c.renovEnvio)}` : ''}</small></div>` : ''}
       <div class="table-wrap"><table class="mini"><thead><tr><th>CCT</th><th>Situação</th><th>Instrumento</th><th>Data</th><th class="r">Retroativo</th><th>Registro na planilha</th></tr></thead><tbody>${anos.map(a => { const r = Controle.rp(c, a); return `<tr><td>${a}</td><td>${Controle.pill(r)}</td><td>${r ? esc(r.instrumento || '—') : '—'}</td><td>${r && r.data ? esc(fmtDate(r.data)) : '—'}</td><td class="r">${r && r.retroativo ? esc(fmtMoney(r.retroativo)) : '—'}</td><td class="small muted">${r ? esc(r.texto.slice(0, 160)) : ''}</td></tr>`; }).join('')}</tbody></table></div>
       ${c.sindicato || c.mesBase || c.contatos ? `<small class="muted">${[c.sindicato && 'Sindicato: ' + c.sindicato, c.mesBase && 'mês-base: ' + c.mesBase, c.contatos && 'contatos: ' + c.contatos].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</div>${TabelaCt.html(c)}`;
@@ -4281,6 +4283,7 @@ const DocComum = {
   /** a CCT cobre este contrato? { ok: true|false|null, motivo, cobertas, fora } */
   cobre(info, c) {
     if (!info) return { ok: null, motivo: '' };
+    let pre = ''; const P = o => pre ? { ...o, motivo: pre + o.motivo } : o;
     const a = c.auditoria || {}, cidade = ((tomadorBase(c).match(/^Munic[ií]pio de (.+)$/) || [])[1] || '').replace(/\/[A-Z]{2}$/, '').replace(/[\s-]+[A-Z]{2}$/, '').trim(); // "CAMPINA GRANDE PB/PB" → "CAMPINA GRANDE"
     const base = (info.baseTerritorial || []).map(norm).join(' | '), ufC = DocComum.ufContrato(c);
     // base só com o estado ("ES", "Espírito Santo", "Espírito Santo (ES)") = o estado todo
@@ -4311,7 +4314,14 @@ const DocComum = {
     else if (base && !cidade) { // CCT só de alguns municípios e contrato estadual/federal: precisa achar o município no cadastro
       const txtC = norm([c.tomador, c.unidade, c.objeto, c.observacoes, a.identificacao?.orgao, a.identificacao?.objeto, a.identificacao?.local].filter(Boolean).join(' '));
       const munis = [...new Set((info.baseTerritorial || []).flatMap(x => norm(x).split(/[,;/()]|\se\s|\s-\s/)).map(x => x.replace(/\b(municipios?|cidades?|de|do|da|e)\b/g, ' ').replace(/\s+/g, ' ').trim()).filter(x => x.length > 3 && !soEstado(x)))];
-      if (munis.length && !munis.some(m => txtC.includes(m))) return { ok: null, motivo: `CCT só de ${munis.slice(0, 3).join(', ')}${munis.length > 3 ? '…' : ''} — não achei esse município no cadastro deste contrato; confira`, cobertas: [], fora: [] };
+      if (munis.length && !munis.some(m => txtC.includes(m))) {
+        // órgão estadual/federal sem município no cadastro: tem sede na capital
+        const un = norm([c.unidade, a.identificacao?.local].filter(Boolean).join(' ')), interior = /subsec|campus|regional|interior|nucleo/.test(un) && !/secao judiciaria d|sede|capital/.test(un);
+        const cap = !interior && DocComum.CAPITAIS[ufC], capOk = cap && munis.includes(norm(cap));
+        if (!cap) return { ok: null, motivo: `CCT só de ${munis.slice(0, 3).join(', ')}${munis.length > 3 ? '…' : ''} — não achei esse município no cadastro deste contrato; confira`, cobertas: [], fora: [] };
+        if (!capOk) return { ok: false, motivo: `sem município no cadastro — considerado ${cap} (sede), fora da base territorial da CCT; confira`, cobertas: [], fora: [] };
+        pre = `sem município no cadastro — considerado ${cap} (sede); confira · `;
+      }
     }
     const fCCT = DocComum.funcoesDe(info).map(f => ({ f, w: DocComum._fn(f.funcao) }));
     const postos = (a.postos || []).map(p => p.funcao).concat(DB.where('maoDeObra', m => m.empresaId === c.empresaId && m.contrato === c.codigo && !m.competencia).map(m => m.posto)).filter(Boolean);
@@ -4321,11 +4331,11 @@ const DocComum = {
     const obj = norm([c.objeto, a.identificacao?.objeto, c.unidade].filter(Boolean).join(' '));
     const objOk = ['limpeza', 'conservacao', 'asseio', 'higieniza', 'portaria', 'vigilancia', 'recepcao', 'copeira', 'jardinagem', 'manutencao'].some(k => kw.includes(k) && obj.includes(k));
     const pisoDe = p => { const w = DocComum._fn(p), h = DocComum.melhor(fCCT, w); return h && num(h.f.piso) ? ` (${h.f.funcao}: piso ${fmtMoney(h.f.piso)})` : ''; };
-    if (cobertas.length) return { ok: true, motivo: `funções cobertas: ${cobertas.slice(0, 3).map(p => p + pisoDe(p)).join('; ')}${cobertas.length > 3 ? '…' : ''}${fora.length ? ` · fora da CCT: ${fora.slice(0, 2).join(', ')}` : ''}`, cobertas, fora };
-    if (postos.length) return { ok: false, motivo: `nenhuma função do contrato consta na CCT (${postos.slice(0, 2).join(', ')})`, cobertas, fora };
+    if (cobertas.length) return P({ ok: true, motivo: `funções cobertas: ${cobertas.slice(0, 3).map(p => p + pisoDe(p)).join('; ')}${cobertas.length > 3 ? '…' : ''}${fora.length ? ` · fora da CCT: ${fora.slice(0, 2).join(', ')}` : ''}`, cobertas, fora });
+    if (postos.length) return P({ ok: false, motivo: `nenhuma função do contrato consta na CCT (${postos.slice(0, 2).join(', ')})`, cobertas, fora });
     const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4 && !/^(terceiriz|servic|prestac|empresa|atividad|geral|gerais|outros|demais|forneci|contrat|locacao|mao|obra|publica|privad)/.test(w)); /* palavras genéricas (terceirização de serviços) não identificam a atividade */ return n.some(w => obj.includes(w.slice(0, 6))); });
-    if (atv) return { ok: true, motivo: `objeto do contrato é da atividade “${atv.atividade}” da CCT (postos ainda não lidos)`, cobertas, fora };
-    return objOk ? { ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora } : { ok: null, motivo: 'sem postos nem objeto para conferir', cobertas, fora };
+    if (atv) return P({ ok: true, motivo: `objeto do contrato é da atividade “${atv.atividade}” da CCT (postos ainda não lidos)`, cobertas, fora });
+    return P(objOk ? { ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora } : { ok: null, motivo: 'sem postos nem objeto para conferir', cobertas, fora });
   },
   abrir(e, d, volta) {
     const cs = empRecs('contratos', e.id).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
@@ -8152,7 +8162,7 @@ const AuditCons = {
    *  quando o documento juntado diz outra coisa, vem a divergência. { ini, fim, fonte, nota, diverge, pend, marco } */
   vig(c) {
     const a = c.auditoria || {}, vg = AuditCons.vgDe(c), dI = isISO(vg.inicio) ? vg.inicio : '', dF = isISO(vg.fim) ? vg.fim : '', M = AuditCons.marco(c);
-    const plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', low = t => String(t || '').charAt(0).toLowerCase() + String(t || '').slice(1);
+    const plan = AuditCons.temPlan(c), src = plan ? 'planilha' : 'cadastro', low = t => String(t || '').charAt(0).toLowerCase() + String(t || '').slice(1);
     const V = { prorr: vg.prorrogavel, det: vg.prorrogacoes, ref: vg.ref, marco: M, nota: '', diverge: null, pend: null, fonte: 'documento' };
     const semDocMarco = M.k && !M.comp && M.doc && ['publicacao', 'os'].includes(M.k);
     if (!isISO(c.fim) || (!plan && dF)) { // sem cadastro/planilha: o que o documento diz
@@ -8232,7 +8242,7 @@ const AuditCons = {
   },
   /** valor mensal ATUAL (cadastro/planilha) e, se o documento disser outro, de onde vem a diferença */
   valor(c) {
-    const vl = c.auditoria?.valores || {}, m1 = num(c.valorMensal), m2 = num(vl.mensal), plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', X = { v: m1 ?? m2, fonte: m1 !== null ? src : 'documento', nota: '', diverge: null };
+    const vl = c.auditoria?.valores || {}, m1 = num(c.valorMensal), m2 = num(vl.mensal), plan = AuditCons.temPlan(c), src = plan ? 'planilha' : 'cadastro', X = { v: m1 ?? m2, fonte: m1 !== null ? src : 'documento', nota: '', diverge: null };
     if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) Object.assign(X, { fonte: 'documento', ok: true, okTit: AuditCons.okT(c, vl.ref) }); const k = (c.correcoes || []).filter(x => x.campo === 'valor mensal').pop(); if (k && X.ok) X.nota = `corrigido pelo documento — o cadastro trazia ${k.de !== null && k.de !== undefined ? fmtMoney(k.de) : 'outro valor'}`; return X; }
     const rz = m1 / m2, Mz = AuditCons.meses(c);
     if (Mz.n > 1 && Math.abs(rz - Mz.n) / Mz.n < .04) // a planilha/cadastro traz o valor TOTAL do período na coluna de valor mensal: mostra o da planilha e aponta
@@ -8242,11 +8252,13 @@ const AuditCons = {
     else X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '', txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês') };
     return X;
   },
+  /** planilha de controle importada de verdade (a consolidação dos documentos também grava c.controle, mas não é planilha) */
+  temPlan: c => !!c.controle && c.controle.arquivo !== 'consolidação dos documentos',
   /** cadastro feito pelos documentos (sem planilha de controle): se a auditoria lê no contrato um valor mensal MAIOR
    *  (ou o cadastro trouxe o total do período no lugar do mensal), o cadastro passa a usar o valor do documento.
    *  Valor do cadastro maior que o do contrato não é trocado: pode ser repactuação/aditivo (fica a legenda vermelha). */
   corrigeValor(c) {
-    if (c.controle || !c.auditoria || c.auditoria.manual) return null;
+    if (AuditCons.temPlan(c) || !c.auditoria || c.auditoria.manual) return null;
     const X = AuditCons.valor(c), m1 = num(c.valorMensal), m2 = num(c.auditoria.valores?.mensal);
     if (!X.diverge || m2 === null || !(X.diverge.tot || m1 === null || m1 < m2)) return null;
     const ref = c.auditoria.valores?.ref || '';
@@ -8749,7 +8761,7 @@ const AuditCons = {
   /* ---------- quadro comparativo e relatório geral ---------- */
   /** faturamento mensal: o da planilha de controle; sem ele, o último mês faturado lançado no app (financeiro ou medições) */
   fat(c) {
-    if (num(c.faturamentoMensal) !== null) return { v: num(c.faturamentoMensal), nota: c.controle ? 'fonte: planilha' : '' };
+    if (num(c.faturamentoMensal) !== null) return { v: num(c.faturamentoMensal), nota: AuditCons.temPlan(c) ? 'fonte: planilha' : '' };
     const ult = (L, k) => { const cs = L.filter(r => r.competencia && num(r[k])).map(r => r.competencia).sort(); if (!cs.length) return null; const m = cs.pop(); return { m, v: L.filter(r => r.competencia === m).reduce((t, r) => t + (num(r[k]) || 0), 0) }; };
     const F = ult(empRecs('financeiro', c.empresaId).filter(r => r.contrato === c.codigo && r.tipo === 'Receita'), 'realizado');
     if (F) return { v: F.v, nota: `${fmtComp(F.m)}, lançamentos financeiros` };
@@ -9226,7 +9238,7 @@ const Controle = {
     if (!ds.length && cit.length) { const jd = empRecs('documentos', c.empresaId).find(d => CctSec.ehCCT(d) && cit.includes(CctSec.regs((d.cctInfo && d.cctInfo.numero) || d.arquivo)[0])); if (jd) { const f = CctSec.fim(jd.cctInfo), venc = f && f < hoje; return { sit: venc ? 'vencida' : 'naovinc', ok: false, cit, d: jd, txt: venc ? `a CCT citada (${cit[0]}) está juntada, mas vencida (até ${fmtDate(f)}) e não vinculada — juntar a vigente` : `a CCT citada (${cit[0]}) está juntada, mas não vinculada a este contrato — vincular na aba Documentos` }; } }
     if (!ds.length) { const t = c.cct || c.sindicato || c.controle?.cctVigente; return { sit: 'falta', ok: false, cit, txt: cit.length ? `CCT não juntada${citou}; juntar a convenção` : t ? `CCT não juntada — o contrato cita “${String(t).slice(0, 70)}”; juntar a convenção` : 'CCT não juntada nem identificada nos documentos do contrato' }; }
     const av = ds.map(d => ({ d, f: CctSec.fim(d.cctInfo), cb: DocComum.cobre(d.cctInfo, c), reg: CctSec.regs(d.cctInfo.numero || d.arquivo)[0] || d.cctInfo.numero || 'CCT' })).sort((a, b) => String(b.f).localeCompare(String(a.f)));
-    const boa = av.find(x => (!x.f || x.f >= hoje) && x.cb.ok !== false);
+    const vale = x => (!x.f || x.f >= hoje) && x.cb.ok !== false, boa = av.find(x => vale(x) && cit.includes(x.reg)) || av.find(vale); // várias vigentes: prefere a que o contrato cita
     if (boa) { const dif = cit.length && !cit.includes(boa.reg); return { sit: dif ? 'difere' : 'ok', ok: !dif, cit, d: boa.d, txt: dif ? `o contrato cita ${cit.join(', ')}; a CCT vinculada é ${boa.reg} — confira` : `${boa.reg} — vigente${boa.f ? ' até ' + fmtDate(boa.f) : ''}; base territorial e categoria conferem${boa.cb.ok === null ? ' (abrangência a confirmar)' : ''}` }; }
     const x = av.find(y => y.cb.ok === false) && !av.some(y => y.cb.ok !== false) ? av.find(y => y.cb.ok === false) : av[0];
     if (x.cb.ok === false) { const terr = /base territorial|contrato em|munic/i.test(x.cb.motivo); return { sit: terr ? 'territorio' : 'categoria', ok: false, cit, d: x.d, txt: `CCT vinculada ${x.reg} fora da abrangência ${terr ? 'territorial' : 'profissional (categoria)'}: ${x.cb.motivo}${citou}; juntar a CCT própria` }; }
