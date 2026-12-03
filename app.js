@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.7';
+const APP_VERSAO = '1.49.8';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.8', data: '03/12/2026', itens: ['Funções da CCT: “posto de portaria” casa com “Porteiro” e “posto de recepção” com “Recepcionista”.'] },
   { numero: '1.49.7', data: '03/12/2026', itens: ['Aba CCTs: base territorial sempre resumida (“PE — 127 municípios”), também quando a convenção traz a lista num texto só.'] },
   { numero: '1.49.6', data: '03/12/2026', itens: ['Abrangência da CCT: respeita a ressalva “exceto o município de …” (contrato nesse município fica de fora; órgão sem município no cadastro e com sede na capital excluída vem desmarcado para conferir).', 'Contrato de outro estado não é mais marcado para a CCT (ex.: Olinda/PE x “Olinda Nova do Maranhão/MA”): o município precisa casar pelo nome inteiro e a UF tem de ser a da base.'] },
   { numero: '1.49.5', data: '03/12/2026', itens: ['Assistente da CCT: “Tentar de novo” mostra a tela de leitura na hora (antes a nova leitura corria sem aviso).'] },
@@ -4269,7 +4270,7 @@ const DocComum = {
   /** sinônimos de funções (para casar a função do contrato com a da CCT) */
   _fn(t) {
     let x = norm(t).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-    x = x.replace(/\basg\b/g, 'auxiliar servicos gerais').replace(/\bservente\b/g, 'auxiliar servicos gerais limpeza').replace(/\bauxiliar de limpeza\b/g, 'auxiliar servicos gerais limpeza');
+    x = x.replace(/\b(posto|servico)s? de portaria\b/g, 'porteiro').replace(/\bportaria\b/g, 'porteiro').replace(/\bposto de recepcao\b/g, 'recepcionista').replace(/\basg\b/g, 'auxiliar servicos gerais').replace(/\bservente\b/g, 'auxiliar servicos gerais limpeza').replace(/\bauxiliar de limpeza\b/g, 'auxiliar servicos gerais limpeza');
     return new Set(x.split(' ').filter(w => w.length > 3 && !/^(com|sem|para|horas|semanais|diurno|noturno|insalubridade|segunda|domingo|inclusive|feriados|de|das|dos)$/.test(w)));
   },
   /** a CCT cobre este contrato? { ok: true|false|null, motivo, cobertas, fora } */
