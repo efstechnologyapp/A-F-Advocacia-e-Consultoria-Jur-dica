@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.48.4';
+const APP_VERSAO = '1.48.5';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.48.5', data: '03/12/2026', itens: ['Juntada de convenção, ata, edital ou outro documento geral: o cartão da revisão mostra só o resumo (tipo, CCT, vigência), sem os campos de contrato, postos e obrigações; a convenção é gravada com o tipo “Convenção coletiva de trabalho”.'] },
   { numero: '1.48.4', data: '03/12/2026', itens: ['Assistente da CCT vencida: só sugere os contratos vigentes no período da convenção; os iniciados depois do fim dela (ou encerrados antes do início) vêm desmarcados, com o motivo.'] },
   { numero: '1.48.3', data: '03/12/2026', itens: ['Assistente da CCT vencida: a etapa de impacto mostra “sem efeito (histórico)” em vez de valores, e o botão é só “Salvar vínculo (histórico)” — não roda auditoria com convenção vencida.'] },
   { numero: '1.48.2', data: '03/12/2026', itens: ['Aba CCTs: um quadro só para as CCTs citadas — fica a lista enxuta “CCTs citadas nos contratos e ainda não juntadas” (registro, nº de contratos, quais e o botão do Mediador); o quadro Contratos × CCT saiu.'] },
@@ -4000,7 +4001,8 @@ const Docs = {
         r._comum = true; if (/^contrato/i.test(r.ia.tipo || '') && /\bcct\b|conven/i.test(r.nome)) r.ia.tipo = 'Convenção coletiva de trabalho'; r.contrato = ''; r.sugestao = ''; }
       const c = cs.find(x => x.codigo === r.contrato), ia = r.ia || {};
       const ehAditivo = /aditivo/i.test(ia.tipo || r.nome);
-      const linhas = r.ia ? Docs.CAMPOS.map(([k, ik]) => {
+      const geral = r._comum || r._geral; // convenção, ata, edital, tabela: não tem campos de contrato, postos nem obrigações
+      const linhas = r.ia && !geral ? Docs.CAMPOS.map(([k, ik]) => {
         const f = SCHEMAS.contratos.fields.find(x => x.k === k); let nv = ia[ik];
         if (nv === null || nv === undefined || nv === '') return '';
         if (f.type === 'date') nv = parseDate(nv) || nv; if (f.type === 'money') nv = num(nv) ?? nv;
@@ -4014,8 +4016,9 @@ const Docs = {
         return `<tr class="${conflito && estrut && !ehAditivo ? 'conf' : ''}"><td><label class="switch sm"><input type="checkbox" data-f="${i}:${k}" ${conflito && !ehAditivo ? '' : 'checked'}><span></span></label></td><td>${esc(f.label.replace(/ \(R\$\)/, ''))}</td><td>${UI.cell(f, at)}</td><td><b>${UI.cell(f, nv)}</b>${tag ? `<em class="divg ${estrut ? '' : 'soft'}">${tag}</em>` : ''}</td></tr>`;
       }).join('') : '';
       const nPostos = c ? empRecs('maoDeObra', e.id).filter(x => x.contrato === c.codigo).length : 0;
-      const postos = (ia.postos || []).filter(p => p && p.posto);
-      const obr = (ia.obrigacoes || []).filter(o => o && o.obrigacao);
+      const postos = geral ? [] : (ia.postos || []).filter(p => p && p.posto);
+      const obr = geral ? [] : (ia.obrigacoes || []).filter(o => o && o.obrigacao);
+      const resumoGeral = geral && r.ia ? `<p class="small"><b>${esc(ia.tipo && !/^outro$/i.test(ia.tipo) ? ia.tipo : (DocComum.ehCCT({ tipo: ia.tipo, arquivo: r.nome }) ? 'Convenção coletiva' : 'Documento geral'))}</b>${ia.cct ? ' · ' + esc(ia.cct) : ''}${ia.inicio || ia.fim ? ' · vigência ' + esc([ia.inicio, ia.fim].filter(Boolean).map(fmtDate).join(' a ')) : ''}</p>` : '';
       return `<section class="rev" data-i="${i}">
         <header>${icon(ehAditivo ? 'edit' : 'file')}<div><b>${esc(r.nome)}</b><small>${esc(ia.tipo || 'Documento')}${ia.numeroAditivo ? ' · ' + esc(ia.numeroAditivo) : ''}${ia.paginas ? ' · ' + ia.paginas + ' pág.' : ''}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">abrir no Drive</a>` : ''}</small></div>
           <select data-c="${i}"><option value="__novo">+ Criar novo contrato</option><option value="__nenhum" ${r._comum ? 'selected' : ''}>Só registrar o documento (sem contrato)</option>${cs.map(x => `<option value="${esc(x.codigo)}" ${x.codigo === r.contrato ? 'selected' : ''}>${esc(x.codigo)} · ${esc((x.unidade || x.grupo || '').slice(0, 50))}${x.codigo === r.sugestao ? ' (sugestão incerta)' : ''}</option>`).join('')}</select></header>
@@ -4023,8 +4026,8 @@ const Docs = {
         ${r._geral && !r._tabela ? `<div class="notice soft">${icon('list')}<div><b>Documento geral.</b> Depois de aplicar, o app mostra os contratos que ficarão vinculados a ele (abrangência: ${esc((DocGeral.MODOS.find(x => x[0] === r._geral.modo) || [, ''])[1]).toLowerCase()}), para você conferir.</div></div>` : ''}
         ${r._tabela ? `<div class="notice soft">${icon('list')}<div><b>Tabela com ${r.ia.tabelaContratos.length} contratos.</b> Não é de um contrato só: depois de aplicar, o app abre a conferência da tabela para ligar o documento a cada contrato e lançar o valor repactuado, os retroativos e os pagamentos.</div></div>` : ''}
         ${r.sugestao ? `<p class="small t-warn">${icon('alert')} <b>Ligação incerta:</b> o único contrato parecido é ${esc(r.sugestao)}, mas só pelo nome${Docs.numDoc(r.nome, r.ia) ? ` (o PDF é o nº ${esc(Docs.numDoc(r.nome, r.ia))})` : ''}. Por segurança vai como <b>contrato novo</b>; escolha ${esc(r.sugestao)} no seletor só se tiver certeza.</p>` : r.incerto ? `<p class="small t-warn">${icon('alert')} <b>Ligação incerta</b> (só por semelhança de nome): confira se ${esc(r.contrato)} é mesmo o contrato deste documento.</p>` : ''}
-        <p class="muted small">${r.contrato ? `Ligado a <b>${esc(r.contrato)}</b> por ${esc(r.por)}.` : r.sugestao ? '' : 'Não encontrei um contrato correspondente — escolha um ou crie um novo.'}${r.iaErro && r.fileId ? ` <button type="button" class="btn ghost xs" data-reler="${i}">${icon('sync')} Ler de novo com a IA</button>` : ''}${r.iaErro ? ` <span class="t-bad">A IA não conseguiu ler: ${esc(r.iaErro)}</span>` : ''}</p>
-        ${linhas ? `<table class="mini revt"><thead><tr><th></th><th>Campo</th><th>No cadastro</th><th>No documento</th></tr></thead><tbody>${linhas}</tbody></table>` : (r.ia ? '<p class="muted small">Os dados do documento conferem com o cadastro.</p>' : '')}
+        <p class="muted small">${r.contrato ? `Ligado a <b>${esc(r.contrato)}</b> por ${esc(r.por)}.` : r.sugestao || geral ? '' : 'Não encontrei um contrato correspondente — escolha um ou crie um novo.'}${r.iaErro && r.fileId ? ` <button type="button" class="btn ghost xs" data-reler="${i}">${icon('sync')} Ler de novo com a IA</button>` : ''}${r.iaErro ? ` <span class="t-bad">A IA não conseguiu ler: ${esc(r.iaErro)}</span>` : ''}</p>
+        ${resumoGeral}${geral ? '' : linhas ? `<table class="mini revt"><thead><tr><th></th><th>Campo</th><th>No cadastro</th><th>No documento</th></tr></thead><tbody>${linhas}</tbody></table>` : (r.ia ? '<p class="muted small">Os dados do documento conferem com o cadastro.</p>' : '')}
         ${ia.alteracoes ? `<p class="small"><b>O que o documento altera:</b> ${esc(ia.alteracoes)}</p>` : ''}
         ${postos.length ? `<label class="switch"><input type="checkbox" data-postos="${i}" ${nPostos ? '' : 'checked'}><span></span>Lançar ${postos.length} posto(s) em Mão de obra ${nPostos ? `<em class="divg">já há ${nPostos} lançados — marcar substitui</em>` : ''}</label><div class="muted small pl">${postos.slice(0, 8).map(p => `${esc(p.posto)} (${fmtNum(p.quantidade) || '?'})${num(p.custoMensalTotal) !== null ? ' ' + fmtMoneyShort(p.custoMensalTotal) : ''}`).join(' · ')}${postos.length > 8 ? ' …' : ''}</div>` : ''}
         ${obr.length ? `<label class="switch"><input type="checkbox" data-obr="${i}" ${c && empRecs('obrigacoes', e.id).some(o => o.contrato === c.codigo && o.origem === 'ia') ? '' : 'checked'}><span></span>Lançar ${obr.length} obrigação(ões) contratual(is) na matriz de obrigações</label>` : ''}
@@ -4080,7 +4083,7 @@ const Docs = {
           if ($(`[data-obr="${i}"]`, m)?.checked) (ia.obrigacoes || []).filter(o => o && o.obrigacao).forEach(o => saves.obrigacoes.push({ empresaId: e.id, contrato: c.codigo, clausula: o.clausula || '', grupo: o.grupo || '', obrigacao: o.obrigacao, frequencia: o.frequencia || '', responsavel: o.responsavel || 'Contratada', evidencia: r.nome, status: 'Não verificado', origem: 'ia' }));
         }
         const docAnt = empRecs('documentos', e.id).find(d => norm(String(d.arquivo || '').replace(/\(\d+\)/g, '')) === norm(r.nome.replace(/\(\d+\)/g, '')));
-        saves.documentos.push(Object.assign(docAnt ? clone(docAnt) : { empresaId: e.id }, { contrato: c?.codigo || docAnt?.contrato || '', tomador: c?.tomador || ia.tomador || '', tipo: ia.tipo || (/aditivo/i.test(r.nome) ? 'Termo aditivo' : 'Documento'), numero: ia.numeroContrato || docAnt?.numero || '', arquivo: r.nome, link: r.link || docAnt?.link || '', caminho: r.path, paginas: ia.paginas || docAnt?.paginas || null, pecas: (ia.pecas || []).filter(x => x && x.tipo).length ? ia.pecas.filter(x => x && x.tipo) : (docAnt?.pecas || []), legibilidade: r.ia ? 'Lido por IA (' + (ia.legibilidade || 'ok') + ')' : (docAnt?.legibilidade || 'Não lido'), limitacao: r.ia ? 'Dados extraídos por IA — conferir no documento' : (docAnt?.limitacao || '') }));
+        saves.documentos.push(Object.assign(docAnt ? clone(docAnt) : { empresaId: e.id }, { contrato: c?.codigo || docAnt?.contrato || '', tomador: c?.tomador || ia.tomador || '', tipo: (r._comum || r._geral) && DocComum.ehCCT({ tipo: ia.tipo, arquivo: r.nome + ' ' + (ia.cct || '') }) && !DocComum.soDoContrato({ tipo: ia.tipo, arquivo: r.nome }) && !/conven|acordo coletivo/i.test(ia.tipo || '') ? 'Convenção coletiva de trabalho' : ia.tipo || (/aditivo/i.test(r.nome) ? 'Termo aditivo' : 'Documento'), numero: ia.numeroContrato || docAnt?.numero || '', arquivo: r.nome, link: r.link || docAnt?.link || '', caminho: r.path, paginas: ia.paginas || docAnt?.paginas || null, pecas: (ia.pecas || []).filter(x => x && x.tipo).length ? ia.pecas.filter(x => x && x.tipo) : (docAnt?.pecas || []), legibilidade: r.ia ? 'Lido por IA (' + (ia.legibilidade || 'ok') + ')' : (docAnt?.legibilidade || 'Não lido'), limitacao: r.ia ? 'Dados extraídos por IA — conferir no documento' : (docAnt?.limitacao || '') }));
       });
       const uniq = {}; saves.contratos.forEach(c => uniq[c.id] = c); saves.contratos = Object.values(uniq);
       const rmBy = {}; remover.forEach(([coll, id]) => (rmBy[coll] = rmBy[coll] || []).push(id));
