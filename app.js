@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.48.0';
+const APP_VERSAO = '1.48.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.48.1', data: '03/12/2026', itens: ['Aba CCTs, quadro Contratos × CCT: agrupado pela CCT que os contratos citam — o registro, o total de contratos, as pendências e o botão do Mediador aparecem uma vez só, com os contratos daquela CCT logo abaixo.'] },
   { numero: '1.48.0', data: '03/12/2026', itens: ['Nova aba “CCTs” na empresa: resumo (vigentes, vencidas, não lidas, contratos sem a CCT de referência), “Juntar convenção”, as convenções juntadas, as citadas e não juntadas e o quadro Contratos × CCT com filtro por situação.', 'Link para a consulta pública do Sistema Mediador (MTE): botão geral e “copiar nº e abrir o Mediador” em cada registro faltante, também na ficha do contrato; o relatório cita o endereço em Cobertura documental e limitações.'] },
   { numero: '1.47.3', data: '03/12/2026', itens: ['CCT vencida: pode ser vinculada como registro histórico, sem efeitos — não vai para a leitura da IA nem para a repactuação, e não fica mais pedindo vínculo; o assistente avisa que está vencida.'] },
   { numero: '1.47.2', data: '03/12/2026', itens: ['Seção de CCTs: o mesmo PDF juntado em várias pastas aparece uma vez só (com o nº de cópias); convenção ainda não lida não conta como vigente.'] },
@@ -4570,17 +4571,22 @@ const CctSec = {
     const sits = [...new Set(R.map(x => x.R.ok ? 'ok' : x.R.sit))];
     const rot = s => s === 'ok' ? 'CCT correta' : Controle.ROTREF[s] || s;
     const funcoes = c => [...new Set(empRecs('maoDeObra', e.id).filter(m => m.contrato === c.codigo).map(m => m.posto).filter(Boolean))].slice(0, 3).join(', ');
-    const lin = ({ c, R: r }) => `<tr data-sit="${r.ok ? 'ok' : r.sit}"><td><a href="#/empresa/${e.id}/contratos?k=${c.id}"><b>${esc(c.codigo)}</b></a><small>${esc(c.numero || '')}</small></td><td>${esc((String(c.tomador || '').split(' – ').slice(1).join(' – ') || c.tomador || '').slice(0, 60))}<small>${esc(c.unidade || '')}</small></td><td class="small">${esc(funcoes(c) || '—')}</td>
-      <td class="small">${r.cit.length ? esc(r.cit.join(', ')) : esc(String(c.cct || '—').slice(0, 50))}</td><td class="small">${r.d ? esc((r.d.cctInfo && r.d.cctInfo.numero) || r.d.arquivo || '') : '—'}</td>
-      <td>${r.ok ? `<span class="conf-ok">✓</span> <small>${esc(r.txt)}</small>` : `<small class="diverge">${esc(r.txt)}</small>${r.sit === 'falta' && r.cit.length ? ' ' + CctSec.mteBtn(r.cit[0]) : ''}`}</td></tr>`;
+    const lin = ({ c, R: r }, g) => `<tr data-sit="${r.ok ? 'ok' : r.sit}" data-g="${esc(g)}"><td><a href="#/empresa/${e.id}/contratos?k=${c.id}"><b>${esc(c.codigo)}</b></a><small>${esc(c.numero || '')}</small></td><td>${esc((String(c.tomador || '').split(' – ').slice(1).join(' – ') || c.tomador || '').slice(0, 60))}<small>${esc(c.unidade || '')}</small></td><td class="small">${esc(funcoes(c) || '—')}</td>
+      <td class="small">${r.d ? esc((r.d.cctInfo && r.d.cctInfo.numero) || r.d.arquivo || '') : '—'}</td>
+      <td>${r.ok ? `<span class="conf-ok">✓</span> <small>${esc(r.txt)}</small>` : `<small class="diverge">${esc(r.cit.length && r.sit === 'falta' ? 'CCT não juntada' : r.txt.replace(/ — o contrato cita [^;]+/, ''))}</small>`}</td></tr>`;
+    // agrupado pela CCT que o contrato cita: o registro e o botão do Mediador aparecem uma vez só
+    const grupos = {}; R.forEach(x => { const k = x.R.cit[0] || (String(x.c.cct || '').trim() ? 'sem nº de registro' : 'CCT não citada'); (grupos[k] ||= []).push(x); });
+    const ordemG = Object.entries(grupos).sort((a, b) => (a[0].startsWith('sem') || a[0].startsWith('CCT')) - (b[0].startsWith('sem') || b[0].startsWith('CCT')) || b[1].length - a[1].length);
+    const cab = (k, l) => { const nOk = l.filter(x => x.R.ok).length, falta = l.some(x => x.R.sit === 'falta'), reg = /^[A-Z]{2}\d{6}\/\d{4}$/.test(k);
+      return `<tr class="cs-gh" data-gh="${esc(k)}"><td colspan="5"><b>${esc(k)}</b> · ${l.length} contrato(s)${nOk ? ` · <span class="t-ok">${nOk} com a CCT correta</span>` : ''}${l.length - nOk ? ` · <span class="t-bad">${l.length - nOk} pendente(s)</span>` : ''} ${reg && falta ? CctSec.mteBtn(k) : ''}${k === 'sem nº de registro' ? ' <small class="muted">— conferir na proposta de cada contrato</small>' : ''}</td></tr>`; };
     host.innerHTML = `<div class="cs-kp"><div><b>${nU(vig)}</b><span>vigente(s)</span></div><div><b>${nU(ven)}</b><span>vencida(s) — histórico</span></div><div><b>${uniq.size - nU(vig) - nU(ven)}</b><span>não lida(s)</span></div><div class="${R.length - ok ? 'bad' : ''}"><b>${R.length - ok}</b><span>contrato(s) sem a CCT vigente e aplicável</span></div><div class="ok"><b>${ok}</b><span>com a CCT correta</span></div></div>
       <div class="btn-row" style="margin:0 0 14px"><button type="button" class="btn primary" id="cctJunt">${icon('upload')} Juntar convenção</button>${CctSec.mteBtn('')}<span class="muted small">As convenções registradas no Ministério do Trabalho ficam na consulta pública do Sistema Mediador; pesquise pelo nº de registro (ex.: PE000080/2026).</span></div>
       ${CctSec.html(e) || '<div class="notice soft">' + icon('file') + '<div>Nenhuma convenção juntada ainda.</div></div>'}
-      <div class="cs-box"><h3>${icon('list')} Contratos × CCT</h3><p class="cs-s">A CCT que cada contrato cita, a que está vinculada e se ela é a de referência (vigente, na base territorial e na categoria). Só a CCT vigente e aplicável produz efeitos na auditoria e na repactuação; as vencidas ficam como histórico.</p>
+      <div class="cs-box"><h3>${icon('list')} Contratos × CCT</h3><p class="cs-s">Agrupado pela CCT que os contratos citam: a vinculada e se ela é a de referência (vigente, na base territorial e na categoria). Só a CCT vigente e aplicável produz efeitos na auditoria e na repactuação; as vencidas ficam como histórico.</p>
         <div class="btn-row" style="margin-bottom:8px"><label class="small">Situação: <select id="cctF"><option value="">todas (${R.length})</option>${sits.map(s => `<option value="${s}">${esc(rot(s))} (${R.filter(x => (x.R.ok ? 'ok' : x.R.sit) === s).length})</option>`).join('')}</select></label></div>
-        <div class="table-wrap"><table class="cs-t"><thead><tr><th>Contrato</th><th>Órgão / unidade</th><th>Funções</th><th>CCT citada</th><th>CCT vinculada</th><th>Situação</th></tr></thead><tbody>${R.slice().sort((a, b) => a.R.ok - b.R.ok).map(lin).join('')}</tbody></table></div></div>`;
+        <div class="table-wrap"><table class="cs-t"><thead><tr><th>Contrato</th><th>Órgão / unidade</th><th>Funções</th><th>CCT vinculada</th><th>Situação</th></tr></thead><tbody>${ordemG.map(([k, l]) => cab(k, l) + l.slice().sort((a, b) => a.R.ok - b.R.ok).map(x => lin(x, k)).join('')).join('')}</tbody></table></div></div>`;
     $('#cctJunt', host).onclick = () => Docs.open(e);
-    $('#cctF', host).onchange = ev => $$('tr[data-sit]', host).forEach(t => t.hidden = !!ev.target.value && t.dataset.sit !== ev.target.value);
+    $('#cctF', host).onchange = ev => { $$('tr[data-sit]', host).forEach(t => t.hidden = !!ev.target.value && t.dataset.sit !== ev.target.value); $$('tr[data-gh]', host).forEach(h => h.hidden = !$$('tr[data-sit]', host).some(t => t.dataset.g === h.dataset.gh && !t.hidden)); };
     CctSec.bind(e, host);
   },
   /** "PE000080/2026", "PE 1228/2025", "PE122/2024", "PE000707.2024" → "PE000080/2026" */
