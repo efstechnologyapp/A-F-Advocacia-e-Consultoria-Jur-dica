@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.8';
+const APP_VERSAO = '1.50.9';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.9', data: '03/12/2026', itens: ['Auditoria: valor mensal vigente = o do último aditivo que alterou preços (ex.: prorrogação com nova tabela); quando o mensal lido difere pouco do anual ÷ 12, vale o anual ÷ 12.', 'Contratos cobrados por diária/hora/unidade não têm postos: a IA deixa de lançar a quantidade de diárias como postos.'] },
   { numero: '1.50.8', data: '03/12/2026', itens: ['Valor mensal: a correção automática pelo documento fica só para erro evidente do cadastro (vazio, total do período ou documento 3 vezes maior ou mais). Diferença menor pode ser repactuação/aditivo: fica a legenda vermelha com o botão “usar o valor do documento”. Correções automáticas anteriores que não se encaixam são desfeitas ao abrir a empresa.', 'Postos contratados: quantidade lida pela IA fora de proporção com o valor do contrato (ex.: código CBO) não é mostrada.'] },
   { numero: '1.50.7', data: '03/12/2026', itens: ['Assistente da CCT, ao reabrir uma convenção já vinculada: aviso dos contratos que agora batem com ela e não estão vinculados, com o botão “Marcar esses”.'] },
   { numero: '1.50.6', data: '03/12/2026', itens: ['Assistente da CCT: contrato sem postos lidos é marcado quando o objeto cita uma função da convenção (ex.: “prestação de serviços de motorista” → Motorista).'] },
@@ -8529,6 +8530,8 @@ const AuditCons = {
     if (!arqs.length) throw new Error('este contrato não tem PDF no Drive — junte o contrato primeiro');
     const ctx = { codigo: c.codigo, tomador: c.tomador, unidade: c.unidade, numero: c.numero, inicio: c.inicio, fim: c.fim, valorMensal: c.valorMensal, reajuste: c.reajuste, aditivos: c.aditivos, ...(convs.length ? { convencoesColetivasJaLidas: convs } : {}) };
     const r = await apiT('auditarContrato', { contexto: ctx, arquivos: arqs }, 340000);
+    // mensal = anual ÷ 12 quando a IA arredondou/calculou com pequena diferença (até 2%)
+    (V => { const g = num(V.global), m = num(V.mensal); if (g && m && Math.abs(g / 12 - m) / m <= .02 && Math.abs(g / 12 - m) > .01) V.mensal = Math.round(g / 12 * 100) / 100; })(r.valores || {});
     const cur = DB.get('contratos', c.id) || c;
     // completa só os campos vazios do cadastro com o que a IA leu (nada é sobrescrito)
     const vazio = k => cur[k] === null || cur[k] === undefined || cur[k] === '' || isGap(cur[k]), id = r.identificacao || {}, vg = r.vigencia || {}, vl = r.valores || {}, ok = x => x && !/^n[ãa]o identificado$/i.test(String(x));
