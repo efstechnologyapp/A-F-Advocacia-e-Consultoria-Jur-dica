@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.2';
+const APP_VERSAO = '1.49.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.3', data: '03/12/2026', itens: ['Vigência da convenção escrita por extenso (ex.: “1º de janeiro de 2025 a 31 de dezembro de 2025”) agora é reconhecida: a CCT aparece como vigente ou vencida (não mais “vigência?”), e a vencida é tratada como histórico.'] },
   { numero: '1.49.2', data: '03/12/2026', itens: ['Assistente de convenção vencida: contratos sem data de início, mas com o ano no número (ex.: 013/2026), já não vêm marcados para uma CCT que terminou antes desse ano.'] },
   { numero: '1.49.1', data: '03/12/2026', itens: ['Várias convenções juntadas de uma vez: depois de aplicar, o assistente abre uma após a outra — ao salvar a vinculação de uma, segue sozinho para a próxima.'] },
   { numero: '1.49.0', data: '03/12/2026', itens: ['Publicação do extrato: o app procura sozinho no PNCP os contratos cuja vigência conta da publicação; achou, registra a data, a vigência e o link oficial. Os não achados ficam em “Publicações pendentes” (aba Contratos e ficha do contrato), com o diário oficial provável, o botão de copiar o nº e “Juntar”.'] },
@@ -4371,7 +4372,7 @@ const DocComum = {
         ${info.reajusteProximo ? `<tr><th>Próximo reajuste</th><td class="t-warn">${esc(info.reajusteProximo)}</td></tr>` : ''}</tbody></table>`;
       foot = `<button class="btn ghost" id="wzRel">${icon('sparkle')} Ler de novo</button><button class="btn primary" id="wzNx">Continuar: conferir os contratos →</button>`;
     } else if (W.etapa === 2) {
-      const fimC = CctSec.fim(info), iniC = (m => m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '')(String(info?.vigencia || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/));
+      const fimC = CctSec.fim(info), iniC = CctSec.ini(info);
       const foraPer = c => { if (!fimC || fimC >= todayISO()) return ''; const V = AuditCons.vig(c), ano = (String(c.numero || '').match(/[\/.-]\s*((?:19|20)\d{2})\b/) || [])[1], ini = [c.vigTotalIni, c.inicio, V.ini, Publica.assinatura(c)].find(isISO) || (ano ? ano + '-01-01' : ''), fim = [c.fim, c.vigTotalFim, V.fim].find(isISO); // CCT vencida: só contratos vigentes no período dela (sem data: o ano do nº do contrato)
         if (ini && ini > fimC) return /-01-01$/.test(ini) && ano && !isISO(c.inicio) ? `contrato de ${ano}, depois do fim desta convenção (${fmtDate(fimC)})` : `contrato iniciado em ${fmtDate(ini)}, depois do fim desta convenção (${fmtDate(fimC)})`; if (iniC && fim && fim < iniC) return `contrato encerrado em ${fmtDate(fim)}, antes desta convenção`; return ''; };
       const regW = CctSec.regs((info && info.numero) || W.d.arquivo)[0] || '';
@@ -4613,7 +4614,15 @@ const CctSec = {
   /** "PE000080/2026", "PE 1228/2025", "PE122/2024", "PE000707.2024" → "PE000080/2026" */
   regs(t) { return [...String(t || '').matchAll(/\b([A-Z]{2})\s*0*(\d{1,6})\s*[./-]\s*(20\d{2})\b/g)].filter(m => DocComum.UFS[m[1]]).map(m => `${m[1]}${m[2].padStart(6, '0')}/${m[3]}`); },
   ehCCT: d => !DocComum.soDoContrato(d) && ((DocComum.ehCCT(d)) || /conven[cç][aã]o coletiva|acordo coletivo/i.test(d.tipo || '') || !!d.cctInfo),
-  fim(info) { const ds = [...String(info?.vigencia || '').matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)]; if (!ds.length) return ''; const m = ds[ds.length - 1]; return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; },
+  /** datas da vigência, em ordem: "01/01/2025 a 31/12/2025" ou "1º de janeiro de 2025 a 31 de dezembro de 2025" */
+  datas(info) {
+    const M = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 }, t = norm(String(info?.vigencia || '')), out = [];
+    const re = /(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})|(\d{1,2})\s*(?:º|°|o|ª)?\s*(?:de\s+)?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*(?:de\s+)?(\d{4})/g;
+    for (const m of t.matchAll(re)) { const d = m[1] || m[4], mo = m[2] || M[m[5]], y = m[3] || m[6]; out.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`); }
+    return out;
+  },
+  fim(info) { const ds = CctSec.datas(info); return ds.length ? ds[ds.length - 1] : ''; },
+  ini(info) { return CctSec.datas(info)[0] || ''; },
   html(e, semFaltam) {
     const docs = empRecs('documentos', e.id), hoje = todayISO(), cs = empRecs('contratos', e.id), grp = {};
     // o mesmo PDF juntado em várias pastas de contrato: uma linha só (a lida/vinculada), com o nº de cópias
