@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.4';
+const APP_VERSAO = '1.49.6';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.6', data: '03/12/2026', itens: ['Abrangência da CCT: respeita a ressalva “exceto o município de …” (contrato nesse município fica de fora; órgão sem município no cadastro e com sede na capital excluída vem desmarcado para conferir).', 'Contrato de outro estado não é mais marcado para a CCT (ex.: Olinda/PE x “Olinda Nova do Maranhão/MA”): o município precisa casar pelo nome inteiro e a UF tem de ser a da base.'] },
+  { numero: '1.49.5', data: '03/12/2026', itens: ['Assistente da CCT: “Tentar de novo” mostra a tela de leitura na hora (antes a nova leitura corria sem aviso).'] },
   { numero: '1.49.4', data: '03/12/2026', itens: ['Corrigida a auditoria que dava erro em todos os contratos (“não tem PDF no Drive”): a lista de arquivos enviados à IA tinha deixado de ser montada ao separar as CCTs vencidas.', 'Assistente da CCT: o motivo de cada erro aparece no resultado.'] },
   { numero: '1.49.3', data: '03/12/2026', itens: ['Vigência da convenção escrita por extenso (ex.: “1º de janeiro de 2025 a 31 de dezembro de 2025”) agora é reconhecida: a CCT aparece como vigente ou vencida (não mais “vigência?”), e a vencida é tratada como histórico.'] },
   { numero: '1.49.2', data: '03/12/2026', itens: ['Assistente de convenção vencida: contratos sem data de início, mas com o ano no número (ex.: 013/2026), já não vêm marcados para uma CCT que terminou antes desse ano.'] },
@@ -4248,6 +4250,14 @@ const DocComum = {
     return `<div class="dc-fl">${Object.entries(g).map(([a, l]) => `<div><b>${esc(a)}</b><ul>${l.map(f => `<li>${esc(f.funcao)}${f.jornada ? ' <small class="muted">' + esc(f.jornada) + '</small>' : ''} — <b>${num(f.piso) ? esc(fmtMoney(f.piso)) : 'sem piso'}</b></li>`).join('')}</ul></div>`).join('')}</div>`;
   },
   /** estado do contrato: pelo texto do cadastro; se não houver, pelos outros contratos da mesma cidade */
+  /** municípios excluídos da base: "...DO EST. DO MA EXCETO O MUN. DE SAO LUIS" → ['sao luis'] */
+  exceto(info) {
+    const t = norm([info?.sindicatoLaboral, info?.sindicatoPatronal, info?.sindicatos, info?.categoria, ...(info?.baseTerritorial || [])].filter(Boolean).join(' | ')), out = new Set();
+    for (const m of t.matchAll(/(?:exceto|excluid[oa]s?|salvo|menos|com excecao d[eoa]s?)\s+(?:[oa]s?\s+)?(?:(?:mun(?:icipios?)?|cidades?)\.?\s+)?(?:d[eoa]s?\s+)?([a-z' ]+?(?:\s*(?:,|\be\b)\s*[a-z' ]+?)*)(?=\s*(?:[×x|;().\/]|\bsind|\bdo estado|$))/g))
+      m[1].split(/\s*,\s*|\s+e\s+/).map(x => x.replace(/\b(municipios?|mun|cidades?)\b/g, '').replace(/^\s*d[eoa]s?\s+/, '').trim()).filter(x => x.length > 2 && !/^(o|a|os|as)$/.test(x)).forEach(x => out.add(x));
+    return [...out];
+  },
+  CAPITAIS: { AC: 'Rio Branco', AL: 'Maceió', AP: 'Macapá', AM: 'Manaus', BA: 'Salvador', CE: 'Fortaleza', DF: 'Brasília', ES: 'Vitória', GO: 'Goiânia', MA: 'São Luís', MT: 'Cuiabá', MS: 'Campo Grande', MG: 'Belo Horizonte', PA: 'Belém', PB: 'João Pessoa', PR: 'Curitiba', PE: 'Recife', PI: 'Teresina', RJ: 'Rio de Janeiro', RN: 'Natal', RS: 'Porto Alegre', RO: 'Porto Velho', RR: 'Boa Vista', SC: 'Florianópolis', SP: 'São Paulo', SE: 'Aracaju', TO: 'Palmas' },
   ufContrato(c) {
     const txt = x => [x.tomador, x.unidade, x.grupo, x.auditoria?.identificacao?.orgao].join(' ');
     const u = DocComum.ufDe(txt(c)); if (u) return u;
@@ -4268,11 +4278,28 @@ const DocComum = {
     const base = (info.baseTerritorial || []).map(norm).join(' | '), ufC = DocComum.ufContrato(c);
     // base só com o estado ("ES", "Espírito Santo", "Espírito Santo (ES)") = o estado todo
     const soEstado = x => { let r = norm(x); const u = DocComum.ufDe(x, true); if (!u) return false; r = r.replace(new RegExp('\\b(' + u.toLowerCase() + '|' + DocComum.UFS[u] + ')\\b', 'g'), ' '); return !r.replace(/\b(estado|do|de|da|em|no|na|todo|o|abrangencia|territorial)\b/g, ' ').replace(/[^a-z]/g, ''); };
+    // municípios que a CCT exclui ("exceto o município de São Luís"): contrato nesses municípios fica de fora
+    const excl = DocComum.exceto(info);
+    if (excl.length) {
+      const txtE = norm([c.tomador, c.unidade, c.grupo, c.objeto, a.identificacao?.orgao, a.identificacao?.local, a.identificacao?.unidade, cidade].filter(Boolean).join(' ')), tem = m => new RegExp('\\b' + m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(txtE);
+      const exc = excl.find(tem), outras = (info.baseTerritorial || []).flatMap(x => norm(x).split(/[,;|]|\s-\s/)).map(x => x.replace(/\/[a-z]{2}\b/, '').replace(/\b(municipios?|de|do|da)\b/g, ' ').replace(/\s+/g, ' ').trim()).filter(x => x.length > 3 && !excl.includes(x) && !soEstado(x) && tem(x));
+      const T = x => Object.values(DocComum.CAPITAIS).find(k => norm(k) === x) || x.replace(/(^|\s)\S/g, l => l.toUpperCase());
+      if (!outras.length && ((cidade && !excl.includes(norm(cidade))) || /\bsubsec/.test(txtE))) outras.push(cidade || 'interior'); // município próprio ou subseção do interior
+      if (exc && !outras.length) return { ok: false, motivo: `contrato em ${T(exc)}, que esta CCT exclui`, cobertas: [], fora: [] };
+      const cap = DocComum.CAPITAIS[ufC];
+      if (!exc && !outras.length && cap && excl.includes(norm(cap))) return { ok: null, motivo: `a CCT exclui ${cap}; o cadastro não diz o município, e o órgão deve ter sede em ${cap} — confira`, cobertas: [], fora: [] };
+    }
     const estadoTodo = /todo o estado|estado (do|de|da)|todos os municipios/.test(base) || ((info.baseTerritorial || []).length > 0 && info.baseTerritorial.every(soEstado)), ufB = DocComum.ufDe((info.baseTerritorial || []).join(' '), true);
-    if (estadoTodo && !base.includes(norm(cidade || '#'))) {
+    // UFs da base ("Açailândia/MA", "Maranhão"): contrato de outro estado fica de fora
+    const ufsB = new Set([...(info.baseTerritorial || []).join(' ').matchAll(/\/\s*([A-Z]{2})\b/g)].map(m => m[1]).filter(u => DocComum.UFS[u]).concat(ufB ? [ufB] : []));
+    if (ufC && ufsB.size && !ufsB.has(ufC)) return { ok: false, motivo: `contrato em ${ufC}, CCT de ${[...ufsB].join('/')}`, cobertas: [], fora: [] };
+    // município na base: nome inteiro ("Olinda" não casa com "Olinda Nova do Maranhão")
+    const ents = (info.baseTerritorial || []).flatMap(x => norm(x).split(/[,;|]|\s+e\s+/)).map(x => x.replace(/\/\s*[a-z]{2}\b/, '').replace(/\([^)]*\)/g, '').replace(/^\s*(?:os\s+)?municipios?\s+d[eoa]s?\s+/, '').trim()).filter(Boolean);
+    const naBase = cd => { const n = norm(cd); return ents.some(x => x === n || (x.split(' ').length > 4 && new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(x))); };
+    if (estadoTodo && !(cidade && naBase(cidade))) {
       if (!ufC) return { ok: null, motivo: 'CCT de todo o estado — não identifiquei o estado deste contrato; confira', cobertas: [], fora: [] };
       if (ufB && ufB !== ufC) return { ok: false, motivo: `contrato em ${ufC}, CCT de ${ufB}`, cobertas: [], fora: [] };
-    } else if (base && cidade && !base.includes(norm(cidade))) return { ok: false, motivo: `${cidade} fora da base territorial da CCT`, cobertas: [], fora: [] };
+    } else if (base && cidade && !naBase(cidade)) return { ok: false, motivo: `${cidade} fora da base territorial da CCT`, cobertas: [], fora: [] };
     else if (base && !cidade && ufB && ufC && ufB !== ufC) return { ok: false, motivo: `contrato em ${ufC}, CCT de ${ufB}`, cobertas: [], fora: [] };
     else if (base && !cidade) { // CCT só de alguns municípios e contrato estadual/federal: precisa achar o município no cadastro
       const txtC = norm([c.tomador, c.unidade, c.objeto, c.observacoes, a.identificacao?.orgao, a.identificacao?.objeto, a.identificacao?.local].filter(Boolean).join(' '));
@@ -4449,7 +4476,7 @@ const DocComum = {
     if (W.etapa === 1 && !info && !W.lendo && !W.falhou) DocComum._lerNoAssistente(e, W); // falhou: não tenta de novo sozinho (evita repetir a leitura sem parar)
   },
   async _lerNoAssistente(e, W) {
-    W.lendo = true; if (!$('#modal .wz') || W.d.cctInfo) DocComum.assistente(e, W.d, 1);
+    W.lendo = true; W.falhou = null; DocComum.assistente(e, W.d, 1); // mostra “Lendo…” (também ao tentar de novo)
     try { const nv = await DocComum.lerCCT(DB.get('documentos', W.d.id) || W.d); W.d = nv; W.sel = null; }
     catch (er) { W.falhou = er.message || 'erro desconhecido'; UI.toast('IA: ' + W.falhou, 'bad', 9000); }
     W.lendo = false; if ($('#modal .wz')) DocComum.assistente(e, W.d, 1); else if (W.d.cctInfo) UI.toast('Convenção lida pela IA — clique em “Definir abrangência” na aba Documentos para continuar o assistente.', 'ok', 9000);
