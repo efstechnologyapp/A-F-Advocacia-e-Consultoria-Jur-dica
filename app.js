@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.0';
+const APP_VERSAO = '1.49.2';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.2', data: '03/12/2026', itens: ['Assistente de convenção vencida: contratos sem data de início, mas com o ano no número (ex.: 013/2026), já não vêm marcados para uma CCT que terminou antes desse ano.'] },
+  { numero: '1.49.1', data: '03/12/2026', itens: ['Várias convenções juntadas de uma vez: depois de aplicar, o assistente abre uma após a outra — ao salvar a vinculação de uma, segue sozinho para a próxima.'] },
   { numero: '1.49.0', data: '03/12/2026', itens: ['Publicação do extrato: o app procura sozinho no PNCP os contratos cuja vigência conta da publicação; achou, registra a data, a vigência e o link oficial. Os não achados ficam em “Publicações pendentes” (aba Contratos e ficha do contrato), com o diário oficial provável, o botão de copiar o nº e “Juntar”.'] },
   { numero: '1.48.6', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita o nº de registro da convenção (na proposta, aditivo ou apostilamento) vem marcado, mesmo quando o cadastro não traz a cidade (ex.: órgãos estaduais).'] },
   { numero: '1.48.5', data: '03/12/2026', itens: ['Juntada de convenção, ata, edital ou outro documento geral: o cartão da revisão mostra só o resumo (tipo, CCT, vigência), sem os campos de contrato, postos e obrigações; a convenção é gravada com o tipo “Convenção coletiva de trabalho”.'] },
@@ -4101,13 +4103,13 @@ const Docs = {
       // documentos gerais e tabelas: um a um, a tela de contratos vinculados
       const fila = res.filter(r => (r._tabela || r._geral) && $(`[data-c="${res.indexOf(r)}"]`, m)?.value === '__nenhum');
       const prox = async () => {
-        const r = fila.shift(); if (!r) return setTimeout(() => Consult.posJuntada(e), 400);
+        const r = fila.shift(); Docs._filaCCT = fila.length; if (!r) return setTimeout(() => Consult.posJuntada(e), 400);
         const d = empRecs('documentos', e.id).filter(x => x.arquivo === r.nome).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0]; if (!d) return prox();
         const linhas = r._tabela ? r.ia.tabelaContratos.filter(l => l && l.numero) : null;
         await DB.save('documentos', { ...d, ...(linhas ? { tabela: linhas } : {}), ...(r._geral ? { geral: r._geral } : {}), tomador: r.ia?.tomador || d.tomador || '' });
         const nd = DB.get('documentos', d.id) || d, cfg = r._geral || { modo: 'ia' };
         if (linhas && cfg.modo === 'ia' && !(cfg.empresas || []).length) return TabelaCt.conciliar(e, nd, linhas, prox);
-        if (DocComum.ehCCT(nd) && cfg.modo === 'ia' && !(cfg.empresas || []).length) return DocComum.assistente(e, nd); // CCT: o assistente lê categoria, funções e base territorial
+        if (DocComum.ehCCT(nd) && cfg.modo === 'ia' && !(cfg.empresas || []).length) return DocComum.assistente(e, nd, undefined, prox); // CCT: o assistente lê categoria, funções e base territorial
         DocGeral.abrir(e, nd, cfg, prox);
       };
       setTimeout(prox, 300);
@@ -4337,8 +4339,9 @@ const DocComum = {
     if (cct && !info && DocComum._auto?.[d.id]) { delete DocComum._auto[d.id]; $('#dcLer', m)?.click(); }
   },
   /* ---------- assistente da convenção coletiva: 1. Leitura → 2. Contratos → 3. Impacto → 4. Auditoria ---------- */
-  assistente(e, d, etapa) {
+  assistente(e, d, etapa, depois) {
     const W = DocComum._W && DocComum._W.d.id === d.id ? DocComum._W : (DocComum._W = { e, d, etapa: 1, res: {} });
+    if (depois) W.depois = depois; // várias convenções juntadas de uma vez: ao salvar, abre a próxima
     W.e = e; W.d = DB.get('documentos', d.id) || d;
     if (etapa) W.etapa = etapa; else if (AuditCons._rodando && W.fila) W.etapa = 4;
     if (!W.sel && W.d.valePara?.tipo === 'lista' && !DocComum._sug?.[W.d.id]) W.sel = W.d.valePara.contratos.slice();
@@ -4369,8 +4372,8 @@ const DocComum = {
       foot = `<button class="btn ghost" id="wzRel">${icon('sparkle')} Ler de novo</button><button class="btn primary" id="wzNx">Continuar: conferir os contratos →</button>`;
     } else if (W.etapa === 2) {
       const fimC = CctSec.fim(info), iniC = (m => m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '')(String(info?.vigencia || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/));
-      const foraPer = c => { if (!fimC || fimC >= todayISO()) return ''; const ini = [c.vigTotalIni, c.inicio].find(isISO), fim = [c.fim, c.vigTotalFim].find(isISO); // CCT vencida: só contratos vigentes no período dela
-        if (ini && ini > fimC) return `contrato iniciado em ${fmtDate(ini)}, depois do fim desta convenção (${fmtDate(fimC)})`; if (iniC && fim && fim < iniC) return `contrato encerrado em ${fmtDate(fim)}, antes desta convenção`; return ''; };
+      const foraPer = c => { if (!fimC || fimC >= todayISO()) return ''; const V = AuditCons.vig(c), ano = (String(c.numero || '').match(/[\/.-]\s*((?:19|20)\d{2})\b/) || [])[1], ini = [c.vigTotalIni, c.inicio, V.ini, Publica.assinatura(c)].find(isISO) || (ano ? ano + '-01-01' : ''), fim = [c.fim, c.vigTotalFim, V.fim].find(isISO); // CCT vencida: só contratos vigentes no período dela (sem data: o ano do nº do contrato)
+        if (ini && ini > fimC) return /-01-01$/.test(ini) && ano && !isISO(c.inicio) ? `contrato de ${ano}, depois do fim desta convenção (${fmtDate(fimC)})` : `contrato iniciado em ${fmtDate(ini)}, depois do fim desta convenção (${fmtDate(fimC)})`; if (iniC && fim && fim < iniC) return `contrato encerrado em ${fmtDate(fim)}, antes desta convenção`; return ''; };
       const regW = CctSec.regs((info && info.numero) || W.d.arquivo)[0] || '';
       const citaW = c => regW && CctSec.regs([c.cct, c.controle?.cctVigente, c.sindicato, c.auditoria?.cct?.numero].filter(Boolean).join(' ')).includes(regW);
       const av = Object.fromEntries(cs.map(c => { const fp = foraPer(c); if (fp) return [c.codigo, { ok: false, motivo: fp, cobertas: [], fora: [] }]; const cb = DocComum.cobre(info, c);
@@ -4391,7 +4394,7 @@ const DocComum = {
         <tr class="tot"><td colspan="3"><b>Total (${L.length} contratos)</b> <small class="muted">— estimativa preliminar: (piso − salário) × quantidade × ${String(AuditCons.FATOR_CCT).replace('.', ',')}</small></td><td class="r"><b>${vencW ? '—' : '+' + esc(fmtMoney(W.imp))}</b></td></tr></tbody></table></div>`;
       const desde = String(W.d.valePara?.em || ''), feitos = W.sel.filter(cod => { const c = cs.find(x => x.codigo === cod); return c && c.auditoria && !c.auditoria.manual && String(c.auditoria.em || '') > desde; });
       if (feitos.length) body += `<div class="notice soft">${icon('check')}<div><b>${feitos.length} de ${W.sel.length} contrato(s) já foram analisados com esta CCT</b> (numa rodada anterior). A auditoria continua só dos ${W.sel.length - feitos.length} que faltam. <label class="chk" style="display:inline-flex;gap:6px;margin-left:6px"><input type="checkbox" id="wzRef" style="width:auto"> refazer todos</label></div></div>`;
-      foot = vencW ? `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn primary" id="wzSv">${icon('check')} Salvar vínculo (histórico)</button>` : `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn ghost" id="wzSv">Salvar sem auditar</button><button class="btn primary" id="wzNx">${icon('sparkle')} Continuar: rodar a auditoria →</button>`;
+      foot = vencW ? `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn primary" id="wzSv">${icon('check')} Salvar vínculo (histórico)</button>` : `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn ghost" id="wzSv">Salvar sem auditar${W.depois && Docs._filaCCT ? ` e seguir (faltam ${Docs._filaCCT})` : ''}</button><button class="btn primary" id="wzNx">${icon('sparkle')} Continuar: rodar a auditoria →</button>`;
     } else if (W.etapa === 4) {
       const atual = !W.fim && (W.fila || []).find(x => !W.res[x]);
       const linhas = (W.fila || []).map(cod => { const r = W.res[cod], c = cs.find(x => x.codigo === cod), K = c && AuditCons.cct(c);
@@ -4408,7 +4411,7 @@ const DocComum = {
       body = `<div class="wz-ok"><div class="ic">${W.parado ? '⏸' : '✓'}</div><div><h3>${W.parado ? 'Auditoria interrompida' : 'Auditoria com a CCT concluída'}</h3><p class="muted">${W.parado ? `${fe} de ${L.length} contrato(s) analisados — reabra o assistente para continuar dos que faltam · ` : `${L.length} contrato(s) · `}${err} com erro · ${sem} sem planilha de custos (ficou a estimativa)</p></div></div>
         <div class="wz-kp"><div><b>+${fmtMoneyShort(tot)}</b><span>repactuação por mês (${ap} contrato(s) a pedir)</span></div><div><b>${fmtMoneyShort(S.carteira + S.cct.reduce((t, x) => t + x.K.imp, 0))}</b><span>carteira mensal atualizada</span></div><div><b>${S.carteira ? (tot / S.carteira * 100).toFixed(1).replace('.', ',') + '%' : '—'}</b><span>sobre a carteira</span></div></div>
         <p class="small">O painel, a leitura do período e o relatório já estão atualizados.</p>`;
-      foot = `${err ? '<button class="btn ghost" id="wzErr">Ver os contratos com erro</button>' : ''}<button class="btn ghost" id="wzPn">Ver o painel</button><button class="btn primary" id="wzRp">Gerar o relatório</button>`;
+      foot = `${err ? '<button class="btn ghost" id="wzErr">Ver os contratos com erro</button>' : ''}<button class="btn ghost" id="wzPn">Ver o painel</button>${W.depois && Docs._filaCCT ? '<button class="btn primary" id="wzProx">Seguir para o próximo →</button>' : '<button class="btn primary" id="wzRp">Gerar o relatório</button>'}`;
     }
     const fimV = info && CctSec.fim(info);
     if (fimV && fimV < todayISO()) body = `<div class="notice soft">${icon('history')}<div><b>Convenção vencida em ${fmtDate(fimV)}.</b> Pode vincular aos contratos como registro histórico: o vínculo <b>não gera efeitos</b> — não entra na auditoria nem na repactuação, que usam só a CCT vigente. Para auditar, junte a convenção vigente.</div></div>` + body;
@@ -4422,7 +4425,8 @@ const DocComum = {
     $('#wzPn', m)?.addEventListener('click', () => { UI.closeModal(); location.hash = `#/empresa/${e.id}/painel`; });
     $('#wzRp', m)?.addEventListener('click', () => Report.dialog(e));
     $('#wzErr', m)?.addEventListener('click', () => { UI.closeModal(); const c = cs.find(x => W.res[x.codigo]?.erro); c && Consult.contrato360(e, c); });
-    $('#wzSv', m)?.addEventListener('click', () => { UI.closeModal(); UI.toast(fimV && fimV < todayISO() ? `Convenção vencida ligada a ${nSel()} contrato(s) como histórico (sem efeito na auditoria).` : `Convenção ligada a ${nSel()} contrato(s). Impacto preliminar: ${fmtMoney(W.imp)}/mês. Para refinar, rode a auditoria depois.`, 'ok', 9000); DocComum._W = null; App.render(true); });
+    $('#wzSv', m)?.addEventListener('click', () => { UI.closeModal(); UI.toast(fimV && fimV < todayISO() ? `Convenção vencida ligada a ${nSel()} contrato(s) como histórico (sem efeito na auditoria).` : `Convenção ligada a ${nSel()} contrato(s). Impacto preliminar: ${fmtMoney(W.imp)}/mês. Para refinar, rode a auditoria depois.`, 'ok', 9000); const dp = W.depois; DocComum._W = null; App.render(true); dp && setTimeout(dp, 400); });
+    $('#wzProx', m)?.addEventListener('click', () => { UI.closeModal(); const dp = W.depois; DocComum._W = null; App.render(true); dp && setTimeout(dp, 400); });
     $('#wzNx', m)?.addEventListener('click', async () => {
       if (W.etapa === 1) return ir(2);
       if (W.etapa === 2) { W.sel = $$('#wzL input:checked', m).map(i => i.value); if (!W.sel.length) return UI.toast('Marque ao menos um contrato.', 'warn'); await DocComum._salvar(e, W); return ir(3); }
