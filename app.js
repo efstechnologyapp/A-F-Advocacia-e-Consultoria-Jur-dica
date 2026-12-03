@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.48.2';
+const APP_VERSAO = '1.48.4';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.48.4', data: '03/12/2026', itens: ['Assistente da CCT vencida: só sugere os contratos vigentes no período da convenção; os iniciados depois do fim dela (ou encerrados antes do início) vêm desmarcados, com o motivo.'] },
+  { numero: '1.48.3', data: '03/12/2026', itens: ['Assistente da CCT vencida: a etapa de impacto mostra “sem efeito (histórico)” em vez de valores, e o botão é só “Salvar vínculo (histórico)” — não roda auditoria com convenção vencida.'] },
   { numero: '1.48.2', data: '03/12/2026', itens: ['Aba CCTs: um quadro só para as CCTs citadas — fica a lista enxuta “CCTs citadas nos contratos e ainda não juntadas” (registro, nº de contratos, quais e o botão do Mediador); o quadro Contratos × CCT saiu.'] },
   { numero: '1.48.1', data: '03/12/2026', itens: ['Aba CCTs, quadro Contratos × CCT: agrupado pela CCT que os contratos citam — o registro, o total de contratos, as pendências e o botão do Mediador aparecem uma vez só, com os contratos daquela CCT logo abaixo.'] },
   { numero: '1.48.0', data: '03/12/2026', itens: ['Nova aba “CCTs” na empresa: resumo (vigentes, vencidas, não lidas, contratos sem a CCT de referência), “Juntar convenção”, as convenções juntadas, as citadas e não juntadas e o quadro Contratos × CCT com filtro por situação.', 'Link para a consulta pública do Sistema Mediador (MTE): botão geral e “copiar nº e abrir o Mediador” em cada registro faltante, também na ficha do contrato; o relatório cita o endereço em Cobertura documental e limitações.'] },
@@ -4358,7 +4360,10 @@ const DocComum = {
         ${info.reajusteProximo ? `<tr><th>Próximo reajuste</th><td class="t-warn">${esc(info.reajusteProximo)}</td></tr>` : ''}</tbody></table>`;
       foot = `<button class="btn ghost" id="wzRel">${icon('sparkle')} Ler de novo</button><button class="btn primary" id="wzNx">Continuar: conferir os contratos →</button>`;
     } else if (W.etapa === 2) {
-      const av = Object.fromEntries(cs.map(c => [c.codigo, DocComum.cobre(info, c)]));
+      const fimC = CctSec.fim(info), iniC = (m => m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '')(String(info?.vigencia || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/));
+      const foraPer = c => { if (!fimC || fimC >= todayISO()) return ''; const ini = [c.vigTotalIni, c.inicio].find(isISO), fim = [c.fim, c.vigTotalFim].find(isISO); // CCT vencida: só contratos vigentes no período dela
+        if (ini && ini > fimC) return `contrato iniciado em ${fmtDate(ini)}, depois do fim desta convenção (${fmtDate(fimC)})`; if (iniC && fim && fim < iniC) return `contrato encerrado em ${fmtDate(fim)}, antes desta convenção`; return ''; };
+      const av = Object.fromEntries(cs.map(c => { const fp = foraPer(c); return [c.codigo, fp ? { ok: false, motivo: fp, cobertas: [], fora: [] } : DocComum.cobre(info, c)]; }));
       if (!W.sel) { const v = W.d.valePara; W.sel = v && v.tipo === 'lista' && !DocComum._sug?.[W.d.id] ? v.contratos.slice() : cs.filter(c => av[c.codigo].ok === true).map(c => c.codigo); }
       const ordem = cs.slice().sort((a, b) => (av[b.codigo].ok === true) - (av[a.codigo].ok === true) || (av[b.codigo].ok === null) - (av[a.codigo].ok === null));
       const naoBate = W.sel.filter(cod => av[cod] && av[cod].ok === false);
@@ -4366,14 +4371,15 @@ const DocComum = {
         <div class="dc-l dc-l1" id="wzL">${ordem.map(c => { const x = av[c.codigo]; return `<label class="chk"><input type="checkbox" value="${esc(c.codigo)}" ${W.sel.includes(c.codigo) ? 'checked' : ''}> <span><b>${esc(c.codigo)}</b> ${esc(c.numero || '')} <small class="muted">${esc(tomadorBase(c))}${c.unidade ? ' · ' + esc(c.unidade) : ''}</small>${x.motivo ? `<br><small class="${x.ok === true ? 't-ok' : x.ok === false ? 't-warn' : 'muted'}">${x.ok === true ? '✓' : x.ok === false ? '✗' : '?'} ${esc(x.motivo)}</small>` : ''}</span></label>`; }).join('')}</div>`;
       foot = `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn primary" id="wzNx">Continuar: ver o impacto →</button>`;
     } else if (W.etapa === 3) {
-      const L = W.sel.map(cod => cs.find(c => c.codigo === cod)).filter(Boolean).map(c => ({ c, K: AuditCons.cctPrelim(c, W.d) })), com = L.filter(x => x.K && x.K.imp !== null);
+      const vencW = (f => f && f < todayISO())(CctSec.fim(info)); // CCT vencida: só histórico, sem impacto
+      const L = W.sel.map(cod => cs.find(c => c.codigo === cod)).filter(Boolean).map(c => ({ c, K: vencW ? (k => k && { ...k, imp: null, hist: true })(AuditCons.cctPrelim(c, W.d)) : AuditCons.cctPrelim(c, W.d) })), com = L.filter(x => x.K && x.K.imp !== null);
       W.imp = com.reduce((t, x) => t + x.K.imp, 0);
       body = `<div class="table-wrap"><table class="mini wz-imp"><thead><tr><th>Contrato</th><th>Órgão / unidade</th><th>Funções cobertas (piso)</th><th class="r">Impacto/mês</th></tr></thead><tbody>
-        ${L.sort((a, b) => (b.K?.imp || 0) - (a.K?.imp || 0)).map(({ c, K }) => `<tr><td><b>${esc(c.codigo)}</b><br><small>${esc(c.numero || '')}</small></td><td>${esc(tomadorBase(c))}${c.unidade ? '<br><small>' + esc(c.unidade) + '</small>' : ''}</td><td>${K && K.postos.filter(p => p.pisoCCT).length ? K.postos.filter(p => p.pisoCCT).map(p => `${esc(p.funcao)} <small class="muted">(${esc(fmtMoney(p.pisoCCT))})</small>`).join('<br>') : '<span class="muted">postos ainda não lidos</span>'}</td><td class="r">${K && K.imp !== null ? `<b>${K.imp >= 0 ? '+' : ''}${esc(fmtMoney(K.imp))}</b>` : '<i class="muted">a auditoria calcula</i>'}</td></tr>`).join('')}
-        <tr class="tot"><td colspan="3"><b>Total (${L.length} contratos)</b> <small class="muted">— estimativa preliminar: (piso − salário) × quantidade × ${String(AuditCons.FATOR_CCT).replace('.', ',')}</small></td><td class="r"><b>+${esc(fmtMoney(W.imp))}</b></td></tr></tbody></table></div>`;
+        ${L.sort((a, b) => (b.K?.imp || 0) - (a.K?.imp || 0)).map(({ c, K }) => `<tr><td><b>${esc(c.codigo)}</b><br><small>${esc(c.numero || '')}</small></td><td>${esc(tomadorBase(c))}${c.unidade ? '<br><small>' + esc(c.unidade) + '</small>' : ''}</td><td>${K && K.postos.filter(p => p.pisoCCT).length ? K.postos.filter(p => p.pisoCCT).map(p => `${esc(p.funcao)} <small class="muted">(${esc(fmtMoney(p.pisoCCT))})</small>`).join('<br>') : '<span class="muted">postos ainda não lidos</span>'}</td><td class="r">${vencW ? '<i class="muted">sem efeito (histórico)</i>' : K && K.imp !== null ? `<b>${K.imp >= 0 ? '+' : ''}${esc(fmtMoney(K.imp))}</b>` : '<i class="muted">a auditoria calcula</i>'}</td></tr>`).join('')}
+        <tr class="tot"><td colspan="3"><b>Total (${L.length} contratos)</b> <small class="muted">— estimativa preliminar: (piso − salário) × quantidade × ${String(AuditCons.FATOR_CCT).replace('.', ',')}</small></td><td class="r"><b>${vencW ? '—' : '+' + esc(fmtMoney(W.imp))}</b></td></tr></tbody></table></div>`;
       const desde = String(W.d.valePara?.em || ''), feitos = W.sel.filter(cod => { const c = cs.find(x => x.codigo === cod); return c && c.auditoria && !c.auditoria.manual && String(c.auditoria.em || '') > desde; });
       if (feitos.length) body += `<div class="notice soft">${icon('check')}<div><b>${feitos.length} de ${W.sel.length} contrato(s) já foram analisados com esta CCT</b> (numa rodada anterior). A auditoria continua só dos ${W.sel.length - feitos.length} que faltam. <label class="chk" style="display:inline-flex;gap:6px;margin-left:6px"><input type="checkbox" id="wzRef" style="width:auto"> refazer todos</label></div></div>`;
-      foot = `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn ghost" id="wzSv">Salvar sem auditar</button><button class="btn primary" id="wzNx">${icon('sparkle')} Continuar: rodar a auditoria →</button>`;
+      foot = vencW ? `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn primary" id="wzSv">${icon('check')} Salvar vínculo (histórico)</button>` : `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn ghost" id="wzSv">Salvar sem auditar</button><button class="btn primary" id="wzNx">${icon('sparkle')} Continuar: rodar a auditoria →</button>`;
     } else if (W.etapa === 4) {
       const atual = !W.fim && (W.fila || []).find(x => !W.res[x]);
       const linhas = (W.fila || []).map(cod => { const r = W.res[cod], c = cs.find(x => x.codigo === cod), K = c && AuditCons.cct(c);
@@ -4404,7 +4410,7 @@ const DocComum = {
     $('#wzPn', m)?.addEventListener('click', () => { UI.closeModal(); location.hash = `#/empresa/${e.id}/painel`; });
     $('#wzRp', m)?.addEventListener('click', () => Report.dialog(e));
     $('#wzErr', m)?.addEventListener('click', () => { UI.closeModal(); const c = cs.find(x => W.res[x.codigo]?.erro); c && Consult.contrato360(e, c); });
-    $('#wzSv', m)?.addEventListener('click', () => { UI.closeModal(); UI.toast(`Convenção ligada a ${nSel()} contrato(s). Impacto preliminar: ${fmtMoney(W.imp)}/mês. Para refinar, rode a auditoria depois.`, 'ok', 9000); DocComum._W = null; App.render(true); });
+    $('#wzSv', m)?.addEventListener('click', () => { UI.closeModal(); UI.toast(fimV && fimV < todayISO() ? `Convenção vencida ligada a ${nSel()} contrato(s) como histórico (sem efeito na auditoria).` : `Convenção ligada a ${nSel()} contrato(s). Impacto preliminar: ${fmtMoney(W.imp)}/mês. Para refinar, rode a auditoria depois.`, 'ok', 9000); DocComum._W = null; App.render(true); });
     $('#wzNx', m)?.addEventListener('click', async () => {
       if (W.etapa === 1) return ir(2);
       if (W.etapa === 2) { W.sel = $$('#wzL input:checked', m).map(i => i.value); if (!W.sel.length) return UI.toast('Marque ao menos um contrato.', 'warn'); await DocComum._salvar(e, W); return ir(3); }
