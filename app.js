@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.44.1';
+const APP_VERSAO = '1.45.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.45.1', data: '02/12/2026', itens: ['Assistente da convenção coletiva: se a IA não conseguir ler a CCT, o assistente mostra o erro e o botão “Tentar de novo”, em vez de repetir a leitura sozinho sem parar.'] },
+  { numero: '1.45.0', data: '02/12/2026', itens: ['Cadastro de empresa pelos documentos sem planilha: no fim, o app junta as leituras da IA por contrato (contrato, aditivos, apostilamentos e pedidos de repactuação) e monta cada contrato no formato da planilha de controle — âmbito, vigência total e atual, valores, postos, CCT, status da repactuação por ano e o histórico dos instrumentos — num quadro único para conferir; “Criar contratos” grava tudo com os documentos ligados.', 'Se vier a planilha de controle junto, ela continua tendo prioridade; “Ver arquivo a arquivo” abre a revisão detalhada.'] },
   { numero: '1.44.1', data: '02/12/2026', itens: ['Alertas da consultoria: cada contrato vencendo ou com vigência expirada mostra o órgão/unidade, o nº do contrato e a empresa.', '“ver” no selo de um cadastro ou juntada de documentos feito em outro aparelho abre, no meio da tela, um resumo do progresso: contagem, barra, arquivo atual, lidos · IA pendente · com erro, tempo restante e último sinal — atualizado sozinho.'] },
   { numero: '1.44.0', data: '02/12/2026', itens: ['Juntada e cadastro pelos documentos: a janela de progresso pode ser minimizada — vira um selo no canto com a contagem e o tempo restante, e o app fica livre para outras tarefas; “abrir” traz a janela de volta.', 'Ao terminar com a janela minimizada, nada abre sozinho: o selo fica verde com o botão “Revisar”. Fechar ou recarregar a aba durante o processamento pede confirmação.'] },
   { numero: '1.43.1', data: '02/12/2026', itens: ['Selo de tarefa em andamento: nomes longos de arquivo são abreviados com “…” e o botão “ver” fica sempre visível.'] },
@@ -3956,7 +3958,9 @@ const Docs = {
   ESTRUT: ['numero', 'cnpjTomador', 'inicio', 'fim', 'valorMensal', 'valorAnual'],
   temAditivo(c) { return (c.aditivos && !isGap(c.aditivos) && /aditivo|prorroga/i.test(c.aditivos)) || empRecs('aditivos', c.empresaId).some(a => a.contrato === c.codigo); },
   CAMPOS: [['tomador', 'tomador'], ['cnpjTomador', 'cnpjTomador'], ['unidade', 'unidade'], ['objeto', 'objeto'], ['numero', 'numeroContrato'], ['inicio', 'inicio'], ['fim', 'fim'], ['prazo', 'prazo'], ['valorMensal', 'valorMensal'], ['valorAnual', 'valorAnual'], ['reajuste', 'reajuste'], ['cct', 'cct'], ['fiscal', 'fiscal']],
-  revisar(e, res, erros) {
+  revisar(e, res, erros, detalhe) {
+    // empresa ainda sem contratos (cadastro pelos documentos, sem planilha): um quadro só, por contrato
+    if (!detalhe && !empRecs('contratos', e.id).length && res.length >= 3) return Consolida.abrir(e, res, erros);
     // casa cada arquivo com um contrato (depois da importação da planilha, se houver)
     res.forEach(r => {
       const mt = Docs.match(e, r.nome, r.ia); r.contrato = mt?.c?.codigo || ''; r.por = mt?.por || ''; r.sugestao = '';
@@ -4019,7 +4023,7 @@ const Docs = {
       const r = res[+b.dataset.reler]; b.disabled = true; b.innerHTML = icon('sync', 'spin') + ' Lendo…';
       try { r.ia = await apiT('reler', { fileId: r.fileId, nome: r.nome, leitura: r.leitura || null }, 340000); delete r.iaErro; UI.toast('Documento lido pela IA.'); }
       catch (err) { r.iaErro = /demorou/.test(err.message) ? 'a IA demorou demais — tente de novo em alguns minutos' : err.message; UI.toast('IA: ' + r.iaErro, 'warn', 7000); }
-      Docs.revisar(e, res, erros);
+      Docs.revisar(e, res, erros, true);
     });
     $('#rvOk', m).onclick = async () => {
       const b = $('#rvOk', m); b.disabled = true; b.innerHTML = icon('sync', 'spin') + ' Aplicando…';
@@ -4308,7 +4312,10 @@ const DocComum = {
     const passos = [['1. Leitura', info ? `${(info.categoria || 'CCT').split(' ').slice(-3).join(' ')} · ${(info.baseTerritorial || []).join(', ').slice(0, 30)}` : ''], ['2. Contratos', W.sel ? `${nSel()} marcados` : ''], ['3. Impacto preliminar', W.imp !== undefined ? fmtMoneyShort(imp) + '/mês' : ''], ['4. Auditoria', W.fila ? (W.fim ? 'concluída' : 'em andamento') : 'refina pela planilha']];
     const topo = `<div class="wz">${passos.map(([t, sub], i) => { const k = i + 1 < W.etapa || (i === 3 && W.fim) ? 'ok' : i + 1 === W.etapa ? 'now' : ''; return `<div class="${k}"><b>${t}${k === 'ok' ? ' ✓' : ''}</b><small>${esc(sub || '')}</small></div>`; }).join('')}</div>`;
     let body = '', foot = '';
-    if (W.etapa === 1 && !info) {
+    if (W.etapa === 1 && !info && W.falhou) {
+      body = `<div class="wz-c"><h3>Não consegui ler a convenção com a IA</h3><p class="muted">${esc(W.d.arquivo || '')}</p><p class="t-warn">${esc(W.falhou)}</p></div>`;
+      foot = `<button class="btn ghost" data-close>Fechar</button><button class="btn primary" onclick="DocComum._W.falhou = null; DocComum._lerNoAssistente(DocComum._W.e, DocComum._W)">${icon('sparkle')} Tentar de novo</button>`;
+    } else if (W.etapa === 1 && !info) {
       body = `<div class="wz-c"><div class="wz-spin"></div><h3>Lendo a convenção coletiva com a IA</h3><p class="muted">${esc(W.d.arquivo || '')} · até 3 minutos</p></div>
         <div class="wz-sub"><div>◌ Categoria profissional e sindicatos</div><div>◌ Base territorial e vigência</div><div>◌ Funções e pisos salariais (tabela que vale para órgãos públicos)</div><div>◌ Benefícios e regra de reajuste</div></div>
         <p class="muted small" style="text-align:center">Pode fechar: ao reabrir o documento, o assistente continua daqui.</p>`;
@@ -4386,12 +4393,12 @@ const DocComum = {
         return; }
       if (W.etapa === 4) return ir(5);
     });
-    if (W.etapa === 1 && !info && !W.lendo) DocComum._lerNoAssistente(e, W);
+    if (W.etapa === 1 && !info && !W.lendo && !W.falhou) DocComum._lerNoAssistente(e, W); // falhou: não tenta de novo sozinho (evita repetir a leitura sem parar)
   },
   async _lerNoAssistente(e, W) {
     W.lendo = true; if (!$('#modal .wz') || W.d.cctInfo) DocComum.assistente(e, W.d, 1);
     try { const nv = await DocComum.lerCCT(DB.get('documentos', W.d.id) || W.d); W.d = nv; W.sel = null; }
-    catch (er) { UI.toast('IA: ' + er.message, 'bad', 9000); }
+    catch (er) { W.falhou = er.message || 'erro desconhecido'; UI.toast('IA: ' + W.falhou, 'bad', 9000); }
     W.lendo = false; if ($('#modal .wz')) DocComum.assistente(e, W.d, 1); else if (W.d.cctInfo) UI.toast('Convenção lida pela IA — clique em “Definir abrangência” na aba Documentos para continuar o assistente.', 'ok', 9000);
   },
   /** grava a abrangência (lista) e limpa a CCT das fichas dos contratos desvinculados */
@@ -4514,6 +4521,184 @@ const quemJuntou = (v, r) => { const em = v || r?.updatedBy || ''; if (!em || em
 
 // fechar/recarregar a aba durante o processamento: o navegador pergunta antes
 window.addEventListener('beforeunload', ev => { if (Docs._ini || Docs._pend) { ev.preventDefault(); ev.returnValue = ''; } });
+/* =====================================================================
+   CONSOLIDAÇÃO POR CONTRATO (cadastro de empresa pelos documentos)
+   Junta as leituras da IA de todos os arquivos de cada contrato (contrato,
+   aditivos, apostilamentos, pedidos de repactuação) e monta o contrato no
+   formato da planilha de controle (a mesma da GT): âmbito, vigência total e
+   atual, valores, postos, CCT, status da repactuação por ano e histórico.
+   Um quadro só para conferir; "Criar contratos" grava tudo de uma vez.
+   ===================================================================== */
+const Consolida = {
+  /** nº/ano do contrato no texto (aceita 16592/2024, 0221.2024, 013-2025) */
+  num(t) { const m = String(t || '').match(/(?<![\d])(\d{1,6})\s*[-./]\s*(20\d{2})(?!\d)/); return m ? (+m[1]) + '/' + m[2] : ''; },
+  tipo(r) {
+    const ia = r.ia || {}, t = (ia.tipo || '') + ' ' + r.nome;
+    const doContrato = /apostil|aditivo ao contrato|contrato\s*n|repactu|solicita|pedido|reequil/i.test(r.nome);
+    if (r._comum || TabelaCt.eh(ia) || /conven[cç][aã]o|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b/i.test(ia.tipo || '') || (!doContrato && (/\bcct\b|conven[cç][aã]o|acordo[- _]coletivo|\bata\b|edital/i.test(r.nome) || DocComum.ehComum({ tipo: ia.tipo, arquivo: r.nome })))) return 'comum';
+    if (/apostil/i.test(t)) return 'apostil';
+    if (/aditivo|rerratif/i.test(t)) return 'aditivo';
+    if (/solicita|pedido|requer|protocol|of[ií]cio/i.test(r.nome) && /repactu|reequil|reajust|cct/i.test(r.nome)) return 'pedido';
+    if (/minuta/i.test(t)) return 'minuta';
+    if (/^contrato/i.test(ia.tipo || '') || /^contrato/i.test(r.nome)) return 'contrato';
+    return 'outro';
+  },
+  ROT: { contrato: 'Contrato', aditivo: 'Termo aditivo', apostil: 'Apostilamento', pedido: 'Pedido de repactuação', minuta: 'Minuta', outro: 'Documento', comum: 'Documento comum' },
+  dt(v) { const d = parseDate(v); return isISO(d) ? d : ''; },
+  somaAnos(d, anos, meses = 0) { if (!isISO(d)) return ''; const x = new Date(d + 'T12:00:00'); x.setMonth(x.getMonth() + anos * 12 + meses); x.setDate(x.getDate() - 1); return x.toISOString().slice(0, 10); },
+  /** "12 meses, prorrogável até 60 meses" / "5 anos, até 10 anos" → maior prazo, em meses */
+  prazoMax(t) { let mx = 0; String(t || '').replace(/(\d{1,3})\s*(?:\([^)]*\)\s*)?(anos?|meses|m[eê]s)/gi, (_, n, u) => { const m = /ano/i.test(u) ? +n * 12 : +n; if (m > mx && m <= 240) mx = m; }); return mx; },
+  curto(r) { const ia = r.ia || {}; if (ia.numeroAditivo) return String(ia.numeroAditivo).replace(/\s+ao contrato.*$/i, ''); const m = r.nome.match(/(\d+)\s*[º°o]?\s*(termo\s+(?:de\s+)?apostilamento|apostilamento|termo\s+aditivo|aditivo|ta\b)/i); return m ? `${m[1]}º ${/apostil/i.test(m[2]) ? 'Apostilamento' : 'TA'}` : Consolida.ROT[Consolida.tipo(r)]; },
+  PREP: { AC: 'do', AL: 'de', AP: 'do', AM: 'do', BA: 'da', CE: 'do', DF: 'do', ES: 'do', GO: 'de', MA: 'do', MT: 'de', MS: 'de', MG: 'de', PA: 'do', PB: 'da', PR: 'do', PE: 'de', PI: 'do', RJ: 'do', RN: 'do', RS: 'do', RO: 'de', RR: 'de', SC: 'de', SP: 'de', SE: 'de', TO: 'do' },
+  NOMES: { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' },
+  /** âmbito no formato da planilha de controle */
+  ambito(ia) {
+    const t = [ia.tomador, ia.unidade].filter(Boolean).join(' '), n = norm(t);
+    const uf = DocComum.ufDe(t) || DocComum.ufDe(t, true) || '';
+    if (/federal|universidade federal|republica|uniao|tribunal regional|justica do trabalho|instituto federal|ministerio publico federal|receita federal|inss\b|ibama|ebserh/.test(n)) return { ambito: 'Governo Federal', uf };
+    const cid = (t.match(/(?:munic[ií]pio|prefeitura(?: municipal)?|c[aâ]mara municipal)\s+d[eoa]s?\s+([A-Za-zÀ-ÿ' ]+?)(?:\s*[-–/,]|\s+\b[A-Z]{2}\b|$)/i) || [])[1];
+    if (/municip|prefeitura|camara municipal|secretaria municipal|fundo municipal|autarquia municipal/.test(n) || cid) return { ambito: cid ? `Prefeitura de ${cid.trim()}${uf ? ' - ' + uf : ''}` : `Prefeitura${uf ? ' - ' + uf : ''}`, uf };
+    return { ambito: uf ? `Estado ${Consolida.PREP[uf] || 'de'} ${Consolida.NOMES[uf]}` : 'Estado', uf };
+  },
+
+  /** agrupa as leituras por contrato e monta cada um */
+  montar(res) {
+    const G = {}, comuns = [], soltos = [];
+    res.forEach(r => {
+      const k = Consolida.tipo(r); r._k = k;
+      if (k === 'comum') return comuns.push(r);
+      const n = Consolida.num(r.ia?.numeroContrato) || Consolida.num(r.nome);
+      if (!n) return soltos.push(r);
+      (G[n] = G[n] || []).push(r);
+    });
+    // o mesmo nº em órgãos diferentes (CNPJ do tomador diferente): separa
+    const grupos = [];
+    Object.entries(G).forEach(([n, docs]) => {
+      const cnpjs = [...new Set(docs.map(r => onlyDigits(r.ia?.cnpjTomador)).filter(c => c.length === 14))];
+      if (cnpjs.length < 2) return grupos.push({ n, docs });
+      const por = {}; cnpjs.forEach(c => por[c] = []);
+      docs.forEach(r => { const c = onlyDigits(r.ia?.cnpjTomador); (por[c] || por[cnpjs[0]]).push(r); });
+      Object.values(por).forEach(d => grupos.push({ n, docs: d, repetido: true }));
+    });
+    const L = grupos.map(Consolida.linha).sort((a, b) => (a.x.ambito + a.x.contratante).localeCompare(b.x.ambito + b.x.contratante, 'pt-BR') || a.n.localeCompare(b.n, 'pt-BR', { numeric: true }));
+    return { L, comuns, soltos };
+  },
+  linha({ n, docs, repetido }) {
+    const C = Consolida, lidos = docs.filter(r => r.ia), hoje = new Date().toISOString().slice(0, 10);
+    const data = r => C.dt(r.ia?.inicio) || C.dt(r.ia?.fim) || '';
+    const ordem = (a, b) => (data(a) || '9999').localeCompare(data(b) || '9999') || C.curto(a).localeCompare(C.curto(b), 'pt-BR', { numeric: true });
+    const contratos = lidos.filter(r => r._k === 'contrato').sort((a, b) => (b.size || 0) - (a.size || 0));
+    const base = contratos[0] || lidos.filter(r => r._k === 'minuta')[0] || lidos.filter(r => r._k !== 'pedido').sort(ordem)[0] || lidos[0] || docs[0];
+    const ia = base?.ia || {}, pega = k => ia[k] || (lidos.find(r => r.ia[k]) || {}).ia?.[k] || '';
+    const instr = lidos.filter(r => ['aditivo', 'apostil'].includes(r._k)).sort(ordem);
+    const flags = [], amar = [], fonte = {};
+    // vigência total
+    const vtIni = C.dt(ia.inicio), pm = C.prazoMax(ia.prazo) || C.prazoMax(lidos.map(r => r.ia.prazo).join(' '));
+    const vtFim = vtIni && pm > 12 ? C.somaAnos(vtIni, 0, pm) : '';
+    // vigência atual: o termo aditivo com o fim mais adiante (prorrogação); senão, o contrato
+    const pr = lidos.filter(r => r._k === 'aditivo' && C.dt(r.ia.fim)).sort((a, b) => C.dt(a.ia.fim).localeCompare(C.dt(b.ia.fim))).pop();
+    let vaIni = vtIni, vaFim = C.dt(ia.fim); fonte.va = base ? C.ROT[base._k] : '';
+    if (pr && (!vaFim || C.dt(pr.ia.fim) > vaFim)) { vaIni = C.dt(pr.ia.inicio) || vaIni; vaFim = C.dt(pr.ia.fim); fonte.va = C.curto(pr); }
+    if (!vaIni && !vaFim) amar.push('vigência não identificada');
+    else if (vaFim && vaFim < hoje) flags.push(pr ? `vencida em ${fmtDate(vaFim)}: juntar o termo aditivo seguinte` : `vencida em ${fmtDate(vaFim)}: nenhum aditivo de prorrogação juntado`);
+    // valor: o instrumento mais recente que traz valor mensal (ou anual)
+    const comValor = [...(base ? [base] : []), ...instr].filter(r => num(r.ia?.valorMensal) || num(r.ia?.valorAnual)).sort(ordem);
+    const vr = comValor.pop(); let vm = null, va = null;
+    if (vr) { vm = num(vr.ia.valorMensal) || (num(vr.ia.valorAnual) ? Math.round(num(vr.ia.valorAnual) / 12 * 100) / 100 : null); va = num(vr.ia.valorAnual) || (vm ? Math.round(vm * 12 * 100) / 100 : null); fonte.valor = C.curto(vr); }
+    else amar.push('valor mensal não identificado');
+    // postos (do contrato; se não houver, do último instrumento que lista postos)
+    const rp = [base, ...instr.slice().reverse()].find(r => (r?.ia?.postos || []).some(p => p && num(p.quantidade)));
+    const postos = rp ? rp.ia.postos.filter(p => p && p.posto).reduce((s, p) => s + (num(p.quantidade) || 0), 0) : null;
+    // repactuação por CCT/ano
+    const anoDe = (r, t) => { const m = String(t).match(/(?:cct|conven[cç][aã]o|repactua[cç][aã]o|data[- ]base)[^\d]{0,25}(20\d{2})/i) || String(t).match(/\b(20\d{2})\b/); return m ? +m[1] : (C.dt(r.ia?.inicio) ? +C.dt(r.ia.inicio).slice(0, 4) : null); };
+    const rep = {};
+    lidos.filter(r => r._k === 'pedido').sort(ordem).forEach(r => { const a = anoDe(r, r.nome); if (a && !rep[a]) rep[a] = `Protocolado${C.dt(r.ia.inicio) ? ' em ' + fmtDate(C.dt(r.ia.inicio)) : ''} (pedido juntado)`; });
+    instr.forEach(r => { const t = `${r.nome} ${r.ia.alteracoes || ''}`; if (!/repactu|reequil|cct|conven|reajust/i.test(t)) return; const a = anoDe(r, t); if (a) rep[a] = `Concedido no ${C.curto(r)}`; });
+    const repact = Object.entries(rep).map(([a, t]) => Controle.status(+a, t));
+    // CCT, sindicato, mês-base (texto lido no instrumento mais recente que fala da CCT)
+    const rc = [...instr].reverse().find(r => r.ia.cct) || base;
+    const cctTxt = rc?.ia?.cct || pega('cct'), reaj = pega('reajuste');
+    const mes = (String(reaj + ' ' + cctTxt).match(/\b(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/i) || [])[1];
+    const sind = (String(cctTxt).match(/\b(sind[\w-]*|seac[\w-]*|sintr[\w-]*|steal[\w-]*)\b[^,;]*/i) || [])[0] || '';
+    if (!contratos.length) flags.push(lidos.some(r => r._k === 'minuta') ? 'só a minuta: juntar o contrato assinado' : 'contrato não juntado (só aditivos/pedidos)');
+    if (repetido) amar.push('nº repetido em outro órgão: confira');
+    if (!docs.some(r => r.ia)) amar.push('nenhum documento lido pela IA');
+    const amb = C.ambito({ tomador: pega('tomador'), unidade: pega('unidade') });
+    const hist = lidos.slice().sort(ordem).map(r => `${data(r) ? fmtDate(data(r)) + ' · ' : ''}${C.curto(r)}${r.ia.alteracoes ? ' — ' + r.ia.alteracoes : ''}`);
+    const tom = pega('tomador'), org = /^(munic[ií]pio|estado|prefeitura|governo)\b/i.test(tom) && /\s[–-]\s/.test(tom) ? tom.split(/\s[–-]\s/).slice(1).join(' – ') : tom;
+    const x = { item: '', ambito: amb.ambito, contratante: org || pega('unidade') || '', numero: (base?.ia?.numeroContrato && C.num(base.ia.numeroContrato) === n ? String(base.ia.numeroContrato).trim() : n), objeto: pega('objeto'), vtIni, vtFim, vaIni, vaFim, renovPrev: '', renovEnvio: '',
+      valorMensal: vm, valorAnual: va, faturamento: null, cctVigente: cctTxt, sindicato: sind, mesBase: mes ? mes.toUpperCase() : '', contatos: '',
+      observacoes: `Montado pelo app a partir de ${docs.length} documento(s) no cadastro da empresa em ${fmtDate(hoje)}.\n` + hist.join('\n'), repact };
+    return { n, docs, base, x, postos, fonte, flags, amar, uf: amb.uf, hist, cnpj: onlyDigits(pega('cnpjTomador')), unidade: pega('unidade'), fiscal: pega('fiscal'), reajuste: reaj, prazo: ia.prazo || '' };
+  },
+
+  abrir(e, res, erros) {
+    const { L, comuns, soltos } = Consolida.montar(res), C = Consolida;
+    const ok = L.filter(l => !l.flags.length && !l.amar.length).length, am = L.filter(l => !l.flags.length && l.amar.length).length, rd = L.filter(l => l.flags.length).length;
+    const st = r => { if (!r) return '<span class="muted">—</span>'; return `<span class="${r.situacao === 'Concedido' ? 'ck' : 'a'}">${esc(r.texto)}</span>`; };
+    const anos = [...new Set(L.flatMap(l => l.x.repact.map(r => r.ano)))].sort().slice(-3);
+    const row = (l, i) => { const x = l.x, cls = l.flags.length ? 'Lr' : l.amar.length ? 'La' : 'Lok';
+      return `<tr class="${cls}"><td><label><input type="checkbox" data-cq="${i}" checked> <b>${esc(x.numero)}</b></label></td>
+        <td><b>${esc(x.contratante || '—')}</b><small>${esc(x.ambito)}${l.unidade && norm(l.unidade) !== norm(x.contratante) ? ' · ' + esc(l.unidade) : ''}</small></td>
+        <td>${x.vtIni ? fmtDate(x.vtIni) : '—'} → ${x.vtFim ? fmtDate(x.vtFim) : '<span class="muted">?</span>'}</td>
+        <td class="${l.flags.some(f => /vencida/.test(f)) ? 'r' : ''}">${x.vaIni ? fmtDate(x.vaIni) : '?'} → ${x.vaFim ? fmtDate(x.vaFim) : '?'}${l.fonte.va ? `<small>fonte: ${esc(l.fonte.va)}</small>` : ''}</td>
+        <td>${x.valorMensal ? fmtMoney(x.valorMensal) : '<span class="a">a confirmar</span>'}${l.fonte.valor ? `<small>fonte: ${esc(l.fonte.valor)}</small>` : ''}</td>
+        <td>${l.postos || '—'}</td>
+        <td>${esc((x.cctVigente || '—').slice(0, 70))}${x.mesBase ? `<small>mês-base: ${esc(x.mesBase.toLowerCase())}</small>` : ''}</td>
+        ${anos.map(a => `<td>${st(x.repact.find(r => r.ano === a))}</td>`).join('')}
+        <td><button type="button" class="btn ghost xs" data-cqd="${i}">${l.docs.length} doc(s) ▸</button></td></tr>
+        ${l.flags.length || l.amar.length ? `<tr class="cq-al"><td></td><td colspan="${7 + anos.length}">${l.flags.map(f => `<span class="r">${icon('alert')} ${esc(f)}</span>`).join(' ')} ${l.amar.map(f => `<span class="a">${esc(f)}</span>`).join(' · ')}</td></tr>` : ''}
+        <tr class="cq-det" data-cqh="${i}" hidden><td></td><td colspan="${7 + anos.length}"><ol>${l.docs.slice().sort((a, b) => (C.dt(a.ia?.inicio) || '9').localeCompare(C.dt(b.ia?.inicio) || '9')).map(r => `<li>${C.dt(r.ia?.inicio) ? fmtDate(C.dt(r.ia.inicio)) + ' · ' : ''}<b>${esc(C.ROT[r._k])}</b> — ${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.nome)}</a>` : esc(r.nome)}${r.ia?.alteracoes ? `<br><small>${esc(r.ia.alteracoes)}</small>` : ''}${r.iaErro ? ' <span class="r">(IA não leu)</span>' : ''}</li>`).join('')}</ol></td></tr>`; };
+    const opts = `<option value="">Documento da empresa (sem contrato)</option>${L.map((l, i) => `<option value="${i}">${esc(l.n)} · ${esc((l.x.contratante || '').slice(0, 45))}</option>`).join('')}`;
+    const m = UI.modal({ title: 'Conferir contratos identificados nos documentos', sub: `${esc(e.fantasia || e.razao)} · ${res.length} arquivo(s) lido(s) → ${L.length} contrato(s)`, wide: true, body: `
+      ${erros.length ? `<div class="notice">${icon('alert')}<div>${erros.length} arquivo(s) com erro ficaram de fora: ${erros.slice(0, 6).map(r => esc(r.nome)).join(' · ')}${erros.length > 6 ? ' …' : ''}</div></div>` : ''}
+      <div class="cq-sum"><span><b>${L.length}</b>contratos</span><span class="ck"><b>${ok}</b>completos</span><span class="a"><b>${am}</b>com campo a confirmar</span><span class="r"><b>${rd}</b>com pendência</span><span><b>${comuns.length}</b>documentos comuns (CCTs, atas, editais)</span><span><b>${soltos.length}</b>sem contrato</span></div>
+      <div class="cq-wrap"><table class="cq"><thead><tr><th>Contrato</th><th>Contratante</th><th>Vigência total</th><th>Vigência atual</th><th>Valor mensal</th><th>Postos</th><th>CCT</th>${anos.map(a => `<th>CCT ${a}</th>`).join('')}<th>Docs</th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>
+      ${soltos.length ? `<details class="cq-sem" open><summary><b>${soltos.length} documento(s) sem nº de contrato identificado</b> — escolha o contrato ou deixe como documento da empresa</summary><table class="mini">${soltos.map((r, i) => `<tr><td>${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.nome)}</a>` : esc(r.nome)}<br><small class="muted">${esc(r.ia?.tipo || 'não lido')}</small></td><td><select data-cqs="${i}">${opts}</select></td></tr>`).join('')}</table></details>` : ''}
+      ${comuns.length ? `<details class="cq-sem"><summary><b>${comuns.length} documento(s) comum(ns)</b> (CCTs, atas, editais): entram como documentos da empresa; a abrangência de cada CCT é conferida depois, como hoje</summary><p class="small">${comuns.map(r => esc(r.nome)).join(' · ')}</p></details>` : ''}
+      <p class="muted small" style="margin-top:10px">Cada contrato é criado com os dados acima, o histórico dos instrumentos nas observações, os postos e as obrigações do contrato e todos os documentos ligados. Faturamento mensal e contatos ficam em branco (não constam dos documentos). Corrija depois pelo cadastro do contrato, se precisar.</p>`,
+      foot: `<span class="muted small">Desmarque um contrato para não criá-lo agora</span><span class="sp"></span><button class="btn ghost" id="cqArq">Ver arquivo a arquivo</button><button class="btn primary" id="cqOk">${icon('check')} Criar ${L.length} contrato(s)</button>` });
+    m.classList.add('cq-modal');
+    $$('[data-cqd]', m).forEach(b => b.onclick = () => { const t = $(`[data-cqh="${b.dataset.cqd}"]`, m); t.hidden = !t.hidden; });
+    const conta = () => { const n = $$('[data-cq]:checked', m).length; $('#cqOk', m).innerHTML = `${icon('check')} Criar ${n} contrato(s)`; };
+    $$('[data-cq]', m).forEach(c => c.onchange = conta);
+    $('#cqArq', m).onclick = () => Docs.revisar(e, res, erros, true);
+    $('#cqOk', m).onclick = async () => {
+      const b = $('#cqOk', m); b.disabled = true; b.innerHTML = icon('sync', 'spin') + ' Criando…';
+      try { await Consolida.aplicar(e, L, comuns, soltos, m); } catch (err) { b.disabled = false; conta(); UI.toast('Não consegui criar: ' + err.message, 'bad', 9000); }
+    };
+  },
+
+  async aplicar(e, L, comuns, soltos, m) {
+    const sel = new Set($$('[data-cq]:checked', m).map(c => +c.dataset.cq));
+    soltos.forEach((r, i) => { const v = $(`[data-cqs="${i}"]`, m)?.value; if (v !== '' && v !== undefined && sel.has(+v)) L[+v].docs.push(r); else r._solto = true; });
+    const cs = empRecs('contratos', e.id); let seq = cs.map(c => +(String(c.codigo).match(/(\d+)$/) || [0, 0])[1]).reduce((a, n) => Math.max(a, n), 0);
+    const sig = e.sigla || 'CT', em = new Date().toISOString(), S = { contratos: [], documentos: [], maoDeObra: [], obrigacoes: [], aditivos: [] };
+    const doc = (r, c) => { const ia = r.ia || {}, ant = empRecs('documentos', e.id).find(d => norm(String(d.arquivo || '').replace(/\(\d+\)/g, '')) === norm(r.nome.replace(/\(\d+\)/g, '')));
+      S.documentos.push(Object.assign(ant ? clone(ant) : { empresaId: e.id }, { contrato: c?.codigo || '', tomador: c?.tomador || ia.tomador || '', tipo: ia.tipo || Consolida.ROT[r._k] || 'Documento', numero: ia.numeroContrato || '', arquivo: r.nome, link: r.link || ant?.link || '', caminho: r.path,
+        paginas: ia.paginas || null, pecas: (ia.pecas || []).filter(x => x && x.tipo), legibilidade: r.ia ? 'Lido por IA (' + (ia.legibilidade || 'ok') + ')' : 'Não lido', limitacao: r.ia ? 'Dados extraídos por IA — conferir no documento' : '' })); };
+    L.forEach((l, i) => {
+      if (!sel.has(i)) { l.docs.forEach(r => doc(r, null)); return; }
+      const x = l.x, c = { id: uid('co'), empresaId: e.id, codigo: `${sig}-${String(++seq).padStart(3, '0')}`, numero: x.numero, tomador: Controle.tomadorDe(x), cnpjTomador: l.cnpj || '', unidade: l.unidade || x.contratante, objeto: x.objeto,
+        natureza: 'Público', prazo: l.prazo, reajuste: l.reajuste, cct: x.cctVigente || x.sindicato || '', fiscal: l.fiscal, documentos: 'Sim – documento(s) anexado(s) no app', status: 'Cadastrado a partir dos documentos',
+        aditivos: l.docs.filter(r => ['aditivo', 'apostil'].includes(r._k) && r.ia).map(r => `${Consolida.curto(r)}${r.ia.alteracoes ? ': ' + r.ia.alteracoes : ''}`).join('\n') };
+      Controle.diffs(x, null).forEach(d => { if (d.k !== '_info') c[d.k] = d.novo; });
+      c.controle = { em, arquivo: 'consolidação dos documentos', cctVigente: x.cctVigente };
+      if (x.vaFim) c.status = daysUntil(x.vaFim) >= 0 ? 'Vigente' : 'Vencido – verificar renovação';
+      S.contratos.push(c);
+      const b = l.base?.ia || {};
+      (b.postos || []).filter(p => p && p.posto).forEach(p => S.maoDeObra.push(derive('maoDeObra', { empresaId: e.id, contrato: c.codigo, posto: p.posto, qtdContratada: num(p.quantidade), salario: num(p.salario), custoPrevisto: num(p.custoMensalTotal), cct: b.cct || '', evidencia: l.base.nome + (l.base.link ? ' — ' + l.base.link : '') })));
+      (b.obrigacoes || []).filter(o => o && o.obrigacao).forEach(o => S.obrigacoes.push({ empresaId: e.id, contrato: c.codigo, clausula: o.clausula || '', grupo: o.grupo || '', obrigacao: o.obrigacao, frequencia: o.frequencia || '', responsavel: o.responsavel || 'Contratada', evidencia: l.base.nome, status: 'Não verificado', origem: 'ia' }));
+      l.docs.forEach(r => { doc(r, c); const ia = r.ia; if (ia && ['aditivo', 'apostil'].includes(r._k)) S.aditivos.push({ empresaId: e.id, contrato: c.codigo, numero: ia.numeroAditivo || Consolida.curto(r), nome: r.nome, datas: [ia.inicio, ia.fim].filter(Boolean).map(fmtDate).join('; '), valor: num(ia.valorGlobal) ?? num(ia.valorAnual) ?? null, tipoValor: num(ia.valorGlobal) !== null ? 'global' : num(ia.valorAnual) !== null ? 'anual' : '', trecho: ia.alteracoes || '', providencia: 'Lido por IA — conferir no documento' }); });
+    });
+    [...comuns, ...soltos.filter(r => r._solto)].forEach(r => doc(r, null));
+    for (const [coll, list] of Object.entries(S)) if (list.length) await DB.save(coll, list);
+    if (Docs._ret) { Docs.ret.limpar(Docs._ret); Docs._ret = null; }
+    UI.closeModal();
+    UI.toast(`Criados ${S.contratos.length} contrato(s) com ${S.documentos.length} documento(s), ${S.maoDeObra.length} posto(s) e ${S.obrigacoes.length} obrigação(ões).`, 'ok', 9000);
+    App.render(); setTimeout(() => Consult.posJuntada(e), 400);
+  }
+};
 /* =====================================================================
    CONSULTA DE CNPJ (dados públicos da Receita Federal via BrasilAPI)
    ===================================================================== */
