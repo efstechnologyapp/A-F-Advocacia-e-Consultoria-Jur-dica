@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.47.2';
+const APP_VERSAO = '1.47.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.47.3', data: '03/12/2026', itens: ['CCT vencida: pode ser vinculada como registro histórico, sem efeitos — não vai para a leitura da IA nem para a repactuação, e não fica mais pedindo vínculo; o assistente avisa que está vencida.'] },
   { numero: '1.47.2', data: '03/12/2026', itens: ['Seção de CCTs: o mesmo PDF juntado em várias pastas aparece uma vez só (com o nº de cópias); convenção ainda não lida não conta como vigente.'] },
   { numero: '1.47.1', data: '03/12/2026', itens: ['Seção de CCTs: pedidos de repactuação e análises que citam a CCT não aparecem mais como convenção; o aviso “parece convenção” não se repete para cópias do mesmo arquivo e “marcar como convenção” acerta todas as cópias.'] },
   { numero: '1.47.0', data: '03/12/2026', itens: ['CCT de referência de cada contrato: o app confere se a convenção juntada e vinculada é a vigente e se cobre a base territorial e a categoria profissional do contrato; se não, mostra em vermelho o motivo (não juntada, juntada e não vinculada, vencida, fora da abrangência territorial ou profissional, diferente da citada) e o registro que o contrato cita.', 'Aparece no relatório (carteira, repactuação por CCT e quadro-resumo em Cobertura documental e limitações), no parecer conclusivo da IA, nos pontos de atenção do painel e na ficha do contrato.'] },
@@ -2715,7 +2716,7 @@ const Consult = {
   },
   /** logo depois de juntar documentos: verifica vínculos e confere com a pasta, mostrando o resultado */
   async posJuntada(e) {
-    const semAb = DocComum.semAbrangencia(e).filter(d => Date.now() - new Date(d.createdAt || 0) < 36e5 && !(d.tabela || []).length && !d.geral && !/controle de contratos/i.test(d.tipo || ''));
+    const semAb = DocComum.semAbrangencia(e).filter(d => Date.now() - new Date(d.createdAt || 0) < 36e5 && !(d.tabela || []).length && !d.geral && !/controle de contratos/i.test(d.tipo || '') && !DocComum.soDoContrato(d) && !(d.cctInfo && CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < todayISO()));
     if (semAb.length) setTimeout(() => { UI.toast(`${semAb.length} documento(s) comum(ns) juntado(s) (ex.: convenção coletiva). Defina para quais contratos vale.`, 'warn', 9000); (DocComum._auto ||= {})[semAb[0].id] = 1; DocComum.definir(e, semAb[0]); }, 1500);
     const k = Vinculos.conflitos(e), n = k.reduce((s, x) => s + x.outros.length, 0);
     const falta = e.pastaContratos && Session.remote ? await Consult.conferir(DB.get('empresas', e.id) || e, true) : null;
@@ -4387,6 +4388,8 @@ const DocComum = {
         <p class="small">O painel, a leitura do período e o relatório já estão atualizados.</p>`;
       foot = `${err ? '<button class="btn ghost" id="wzErr">Ver os contratos com erro</button>' : ''}<button class="btn ghost" id="wzPn">Ver o painel</button><button class="btn primary" id="wzRp">Gerar o relatório</button>`;
     }
+    const fimV = info && CctSec.fim(info);
+    if (fimV && fimV < todayISO()) body = `<div class="notice soft">${icon('history')}<div><b>Convenção vencida em ${fmtDate(fimV)}.</b> Pode vincular aos contratos como registro histórico: o vínculo <b>não gera efeitos</b> — não entra na auditoria nem na repactuação, que usam só a CCT vigente. Para auditar, junte a convenção vigente.</div></div>` + body;
     const m = UI.modal({ title: 'Convenção coletiva — assistente', sub: esc((W.d.arquivo || '') + (info?.numero ? ' · ' + info.numero : '')), wide: true, body: topo + body, foot });
     const ir = n => DocComum.assistente(e, W.d, n);
     $('#wzFv', m)?.addEventListener('click', ev => { const l = $('#wzFl', m); l.hidden = !l.hidden; ev.currentTarget.textContent = l.hidden ? 'ver as funções' : 'recolher'; });
@@ -4564,7 +4567,7 @@ const CctSec = {
     const base = i => { const b = i?.baseTerritorial || []; if (b.length <= 3) return b.join(', ') || '—'; const u = DocComum.ufDe(b.join(' '), true); return `${u || ''}${u ? ' — ' : ''}${b.length} municípios`; };
     const linha = x => { const i = x.d.cctInfo; return `<tr class="${x.venc ? 'mut' : ''}"><td><b>${esc(x.r || '—')}</b><small>${esc(i?.categoria || x.d.arquivo || '')}</small></td><td>${esc([i?.sindicatoLaboral, i?.sindicatoPatronal].filter(Boolean).join(' × ') || '—')}</td>
       <td>${!i ? '<span class="cs-bd q">não lida</span>' : x.venc ? `<span class="cs-bd x">vencida</span><small>${fmtDate(x.f)}</small>` : x.f ? `<span class="cs-bd v">vigente</span><small>até ${fmtDate(x.f)}</small>` : `<span class="cs-bd q">vigência?</span><small>${esc(i.vigencia || '')}</small>`}</td>
-      <td>${esc(base(i))}</td><td>${x.vinc ? `<b>${x.vinc}</b> vinculado(s)` : '<span class="muted">nenhum</span>'}</td><td><button type="button" class="link small" data-cctver="${esc(x.d.id)}">${x.vinc ? 'Ver / alterar' : 'Definir vinculados'}</button><br><small class="muted" title="${esc(x.d.arquivo || '')}">${esc(String(x.d.arquivo || '').slice(0, 40))}${x.d._copias > 1 ? ` · ${x.d._copias} cópias` : ''}</small></td></tr>`; };
+      <td>${esc(base(i))}</td><td>${x.venc ? (x.vinc ? `${x.vinc} (histórico, sem efeito)` : '<span class="muted">histórico</span>') : x.vinc ? `<b>${x.vinc}</b> vinculado(s)` : '<span class="muted">nenhum</span>'}</td><td><button type="button" class="link small" data-cctver="${esc(x.d.id)}">${x.venc ? 'Ver' : x.vinc ? 'Ver / alterar' : 'Definir vinculados'}</button><br><small class="muted" title="${esc(x.d.arquivo || '')}">${esc(String(x.d.arquivo || '').slice(0, 40))}${x.d._copias > 1 ? ` · ${x.d._copias} cópias` : ''}</small></td></tr>`; };
     const vig = L.filter(x => !x.venc), ven = L.filter(x => x.venc), nVig = vig.filter(x => x.lida).length, nNl = vig.filter(x => !x.lida).length;
     // citadas nos contratos e não juntadas
     const temReg = new Set(L.map(x => x.r).filter(Boolean)), cit = {}, semReg = [];
@@ -4576,7 +4579,7 @@ const CctSec = {
     return `<div class="cs-box"><h3>${icon('file')} Convenções coletivas (CCTs) ${nVig ? `<span class="cs-bd v">${nVig} vigente(s)</span>` : ''} ${nNl ? `<span class="cs-bd q">${nNl} não lida(s) — clique em “Definir vinculados”</span>` : ''} ${ven.length ? `<span class="cs-bd x">${ven.length} vencida(s)</span>` : ''}</h3>
       <p class="cs-s">Convenções e acordos coletivos juntados. Vincule cada uma aos contratos em que vale: a auditoria usa a CCT vinculada.</p>
       ${L.length ? `<div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro · categoria</th><th>Sindicatos</th><th>Vigência</th><th>Base territorial</th><th>Contratos</th><th></th></tr></thead><tbody>${vig.map(linha).join('')}
-        ${ven.length ? `<tr class="cs-g"><td colspan="6"><button type="button" class="link small" data-cctven>▸ ${ven.length} vencida(s) — mostrar</button></td></tr>${ven.map(x => linha(x).replace('<tr class="mut">', '<tr class="mut" data-cctv hidden>')).join('')}` : ''}</tbody></table></div>` : '<p class="muted small">Nenhuma convenção juntada ainda.</p>'}
+        ${ven.length ? `<tr class="cs-g"><td colspan="6"><button type="button" class="link small" data-cctven>▸ ${ven.length} vencida(s) — sem efeito na auditoria (histórico) — mostrar</button></td></tr>${ven.map(x => linha(x).replace('<tr class="mut">', '<tr class="mut" data-cctv hidden>')).join('')}` : ''}</tbody></table></div>` : '<p class="muted small">Nenhuma convenção juntada ainda.</p>'}
       ${malTipo.length ? `<p class="small t-warn" style="margin-top:8px">${icon('alert')} Parece convenção, mas foi juntado como “${esc(malTipo[0].tipo || 'documento')}”: ${malTipo.map(d => `<b>${esc(d.arquivo)}</b> <button type="button" class="link small" data-cctfix="${esc(d.id)}">marcar como convenção</button>`).join(' · ')}</p>` : ''}</div>
       ${faltam.length || semReg.length ? `<div class="cs-box falta"><h3>${icon('alert')} CCTs citadas nos contratos e ainda não juntadas ${faltam.length ? `<span class="cs-bd r">${faltam.length}</span>` : ''}</h3>
       <p class="cs-s">Registros que aparecem nos contratos e que nenhuma convenção juntada cobre. Junte o PDF da convenção pelo botão “Juntar documentos”.</p>
@@ -7771,7 +7774,8 @@ const AuditCons = {
   arquivos(e, c) {
     const vistos = new Set();
     // CCT vinculada de outra categoria (ex.: limpeza num contrato de cozinheiras) não vai para a leitura da IA
-    return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false)).map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
+    const hoje = todayISO();
+    return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false)).filter(d => !(d.cctInfo && CctSec.ehCCT(d) && CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < hoje)) // CCT vencida: histórico, não vai para a IA.map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
       .filter(a => a.fileId && !vistos.has(a.fileId) && vistos.add(a.fileId));
   },
   /** resumo em texto de tudo o que o sistema apurou, para a IA redigir o parecer conclusivo (sem PDFs) */
@@ -8740,7 +8744,7 @@ const Controle = {
   MESES: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
   /** CCT juntada que vale para o contrato (e cobre a categoria) */
   cctDoc(c) {
-    const ds = DocComum.doContrato(c).filter(d => DocComum.ehCCT(d) && d.cctInfo);
+    const hoje = todayISO(), ds = DocComum.doContrato(c).filter(d => DocComum.ehCCT(d) && d.cctInfo && !(CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < hoje)); // CCT vencida vinculada: só histórico, sem efeito
     return ds.find(d => DocComum.cobre(d.cctInfo, c).ok !== false && Controle.mesmoSind(c, d.cctInfo) !== false) || null;
   },
   /** o sindicato da planilha é o da CCT? (true/false; null se não der para saber) */
