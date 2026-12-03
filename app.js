@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.9';
+const APP_VERSAO = '1.50.10';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.10', data: '03/12/2026', itens: ['“Usar o valor do documento” atualiza também o valor anual.', 'Auditoria: aditivo que trouxe novos preços unitários maiores conta como reajuste/repactuação já concedido (“Já houve: Sim”), com o aditivo e a data.'] },
   { numero: '1.50.9', data: '03/12/2026', itens: ['Auditoria: valor mensal vigente = o do último aditivo que alterou preços (ex.: prorrogação com nova tabela); quando o mensal lido difere pouco do anual ÷ 12, vale o anual ÷ 12.', 'Contratos cobrados por diária/hora/unidade não têm postos: a IA deixa de lançar a quantidade de diárias como postos.'] },
   { numero: '1.50.8', data: '03/12/2026', itens: ['Valor mensal: a correção automática pelo documento fica só para erro evidente do cadastro (vazio, total do período ou documento 3 vezes maior ou mais). Diferença menor pode ser repactuação/aditivo: fica a legenda vermelha com o botão “usar o valor do documento”. Correções automáticas anteriores que não se encaixam são desfeitas ao abrir a empresa.', 'Postos contratados: quantidade lida pela IA fora de proporção com o valor do contrato (ex.: código CBO) não é mostrada.'] },
   { numero: '1.50.7', data: '03/12/2026', itens: ['Assistente da CCT, ao reabrir uma convenção já vinculada: aviso dos contratos que agora batem com ela e não estão vinculados, com o botão “Marcar esses”.'] },
@@ -8520,7 +8521,7 @@ const AuditCons = {
   },
   bindCard(m, e, c, volta) {
     $$('[data-usavalor]', m).forEach(b => b.addEventListener('click', async () => { const cur = DB.get('contratos', c.id) || c, v = num(b.dataset.usavalor); if (v === null) return;
-      await DB.save('contratos', { ...cur, valorMensal: v, correcoes: [...(cur.correcoes || []), { campo: 'valor mensal', de: num(cur.valorMensal), para: v, manual: true, por: Session.user?.email || '', em: new Date().toISOString() }] }); UI.toast('Valor mensal atualizado pelo documento.'); volta(); }));
+      const g = num(cur.auditoria?.valores?.global); await DB.save('contratos', { ...cur, valorMensal: v, valorAnual: g && Math.abs(g / 12 - v) / v <= .02 ? g : Math.round(v * 12 * 100) / 100, correcoes: [...(cur.correcoes || []), { campo: 'valor mensal', de: num(cur.valorMensal), para: v, manual: true, por: Session.user?.email || '', em: new Date().toISOString() }] }); UI.toast('Valor mensal atualizado pelo documento.'); volta(); }));
     $('#acRun', m)?.addEventListener('click', async ev => { const b = ev.currentTarget; b.disabled = true; b.innerHTML = `${icon('sync', 'spin')} A IA está analisando os documentos… (até 5 min)`; try { await AuditCons.analisar(e, c); UI.toast('Auditoria consultiva concluída.'); volta(); } catch (er) { UI.toast('IA: ' + er.message, 'bad', 9000); b.disabled = false; b.innerHTML = `${icon('sparkle')} Tentar de novo`; } });
     $('#acFicha', m)?.addEventListener('click', () => AuditCons.ficha(e, DB.get('contratos', c.id) || c, volta));
     $('#acEdit', m)?.addEventListener('click', () => AuditCons.corrigir(e, DB.get('contratos', c.id) || c, volta));
@@ -8557,7 +8558,9 @@ const AuditCons = {
     if (cf) alerta.push(`Há PDFs de contratos diferentes ligados a este contrato (${[cf.proprio, ...cf.outros.map(o => o.n)].filter((x, i, l) => l.indexOf(x) === i).join(', ')}) — corrija em Conferência com a pasta.`);
     const novo = { ...cur, ...add, auditoria: { ...r, em: new Date().toISOString(), arquivos: arqs.map(a => a.nome), alerta: alerta.join(' ') } };
     if (!isISO(novo.fim)) { const f = AuditCons.fimCalc(novo); if (f) { novo.fim = f.fim; if (!isISO(novo.inicio)) novo.inicio = f.inicio; if (!novo.prazo) novo.prazo = `${f.meses} meses (término calculado: início + prazo)`; } }
-    await DB.save('contratos', AuditCons.corrigeValor(novo) || novo);
+    const nv = AuditCons.corrigeValor(novo) || novo, gA = num(nv.auditoria?.valores?.global), mA = num(nv.valorMensal);
+    if (gA && mA && Math.abs(gA / 12 - mA) / mA <= .02 && Math.abs((num(nv.valorAnual) || 0) - gA) > 1) nv.valorAnual = gA; // anual coerente com o mensal vigente
+    await DB.save('contratos', nv);
     return r;
   },
   /** correção manual: vigência e reajuste */
