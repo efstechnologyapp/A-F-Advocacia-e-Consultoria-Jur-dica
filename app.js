@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.45.3';
+const APP_VERSAO = '1.45.4';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.45.4', data: '03/12/2026', itens: ['Conferência por contrato: o mesmo contrato com o CNPJ lido de jeitos diferentes nos aditivos não se divide mais; documentos sem nº vão para o contrato da mesma pasta; registro de CCT no nome do arquivo (PE000707.2024) não vira contrato; âmbito com a cidade e a UF corretas (Prefeitura de Recife - PE, Estado de Pernambuco) e o órgão sem o “Estado de …, através da”.'] },
   { numero: '1.45.3', data: '03/12/2026', itens: ['Conferência por contrato: botão “Baixar lista (Excel)” com os contratos identificados e cada documento (classificação, nº lido pela IA e grupo), para conferir fora do app.'] },
   { numero: '1.45.2', data: '03/12/2026', itens: ['Conferência por contrato: o nº de registro da CCT (ex.: PE000707/2024) e os termos aditivos de convenção não viram mais “contrato”; grupos sem o contrato juntado (só aditivos, apostilamentos ou pedidos) vêm desmarcados, e os documentos deles entram como documentos da empresa.'] },
   { numero: '1.45.1', data: '02/12/2026', itens: ['Assistente da convenção coletiva: se a IA não conseguir ler a CCT, o assistente mostra o erro e o botão “Tentar de novo”, em vez de repetir a leitura sozinho sem parar.'] },
@@ -4533,13 +4534,14 @@ window.addEventListener('beforeunload', ev => { if (Docs._ini || Docs._pend) { e
    ===================================================================== */
 const Consolida = {
   /** nº/ano do contrato no texto (aceita 16592/2024, 0221.2024, 013-2025) */
-  REG: /\b[A-Z]{2}\s*0*\d{4,6}\s*\/\s*20\d{2}\b/gi, // registro de CCT no MTE (PE000707/2024): não é nº de contrato
+  REG: /\b[A-Z]{2}\s*0*\d{4,6}\s*[./-]\s*20\d{2}\b/gi, // registro de CCT no MTE (PE000707/2024): não é nº de contrato
   num(t) { const m = String(t || '').replace(Consolida.REG, ' ').match(/(?<![\d])(\d{1,6})\s*[-./]\s*(20\d{2})(?!\d)/); return m ? (+m[1]) + '/' + m[2] : ''; },
   tipo(r) {
     const ia = r.ia || {}, t = (ia.tipo || '') + ' ' + r.nome;
     const doContrato = /apostil|aditivo ao contrato|contrato\s*n|repactu|solicita|pedido|reequil/i.test(r.nome);
     const reg = s => { Consolida.REG.lastIndex = 0; return Consolida.REG.test(String(s || '')); };
     if (reg(ia.numeroContrato) && !Consolida.num(ia.numeroContrato)) return 'comum'; // a IA leu o registro da CCT como nº de contrato
+    if (!doContrato && reg(r.nome)) return 'comum'; // "SINTRASTUR PE000707.2024.pdf"
     if (/conven[cç][aã]o|acordo coletivo|termo aditivo [àa] (?:cct|conven)/i.test(ia.tipo || '') || /\b(?:termo aditivo|aditivo)\s+(?:[àa]\s+)?(?:cct|conven)/i.test(r.nome)) return 'comum';
     if (r._comum || TabelaCt.eh(ia) || /conven[cç][aã]o|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b/i.test(ia.tipo || '') || (!doContrato && (/\bcct\b|conven[cç][aã]o|acordo[- _]coletivo|\bata\b|edital/i.test(r.nome) || DocComum.ehComum({ tipo: ia.tipo, arquivo: r.nome })))) return 'comum';
     if (/apostil/i.test(t)) return 'apostil';
@@ -4557,14 +4559,25 @@ const Consolida = {
   curto(r) { const ia = r.ia || {}; if (ia.numeroAditivo) return String(ia.numeroAditivo).replace(/\s+ao contrato.*$/i, ''); const m = r.nome.match(/(\d+)\s*[º°o]?\s*(termo\s+(?:de\s+)?apostilamento|apostilamento|termo\s+aditivo|aditivo|ta\b)/i); return m ? `${m[1]}º ${/apostil/i.test(m[2]) ? 'Apostilamento' : 'TA'}` : Consolida.ROT[Consolida.tipo(r)]; },
   PREP: { AC: 'do', AL: 'de', AP: 'do', AM: 'do', BA: 'da', CE: 'do', DF: 'do', ES: 'do', GO: 'de', MA: 'do', MT: 'de', MS: 'de', MG: 'de', PA: 'do', PB: 'da', PR: 'do', PE: 'de', PI: 'do', RJ: 'do', RN: 'do', RS: 'do', RO: 'de', RR: 'de', SC: 'de', SP: 'de', SE: 'de', TO: 'do' },
   NOMES: { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' },
-  /** âmbito no formato da planilha de controle */
-  ambito(ia) {
-    const t = [ia.tomador, ia.unidade].filter(Boolean).join(' '), n = norm(t);
-    const uf = DocComum.ufDe(t) || DocComum.ufDe(t, true) || '';
-    if (/federal|universidade federal|republica|uniao|tribunal regional|justica do trabalho|instituto federal|ministerio publico federal|receita federal|inss\b|ibama|ebserh/.test(n)) return { ambito: 'Governo Federal', uf };
-    const cid = (t.match(/(?:munic[ií]pio|prefeitura(?: municipal)?|c[aâ]mara municipal)\s+d[eoa]s?\s+([A-Za-zÀ-ÿ' ]+?)(?:\s*[-–/,]|\s+\b[A-Z]{2}\b|$)/i) || [])[1];
-    if (/municip|prefeitura|camara municipal|secretaria municipal|fundo municipal|autarquia municipal/.test(n) || cid) return { ambito: cid ? `Prefeitura de ${cid.trim()}${uf ? ' - ' + uf : ''}` : `Prefeitura${uf ? ' - ' + uf : ''}`, uf };
-    return { ambito: uf ? `Estado ${Consolida.PREP[uf] || 'de'} ${Consolida.NOMES[uf]}` : 'Estado', uf };
+  /** âmbito no formato da planilha de controle (o caminho do arquivo ajuda quando o órgão não diz a UF) */
+  CIDADES: { recife: 'PE', olinda: 'PE', 'jaboatao dos guararapes': 'PE', jaboatao: 'PE', caruaru: 'PE', camaragibe: 'PE', moreno: 'PE', timbauba: 'PE', toritama: 'PE', vicencia: 'PE', lajedo: 'PE', carnaiba: 'PE', cupira: 'PE', petrolandia: 'PE', 'lagoa de itaenga': 'PE', 'cabo de santo agostinho': 'PE', paulista: 'PE', petrolina: 'PE', garanhuns: 'PE', 'vitoria de santo antao': 'PE', 'sao lourenco da mata': 'PE', igarassu: 'PE', goiana: 'PE', 'joao pessoa': 'PB', 'campina grande': 'PB', bayeux: 'PB', conde: 'PB', 'santa rita': 'PB', cabedelo: 'PB', patos: 'PB', sousa: 'PB', maceio: 'AL', 'sao luis': 'MA', fortaleza: 'CE', 'vila velha': 'ES', 'santa maria de jetiba': 'ES', vitoria: 'ES' },
+  TRONCO: [[/pernambuc/, 'PE'], [/paraib/, 'PB'], [/alagoa/, 'AL'], [/maranh/, 'MA'], [/\bceara\b|cearense/, 'CE'], [/\bbahia\b|baian/, 'BA'], [/sergip/, 'SE'], [/potiguar|rio grande do norte/, 'RN'], [/espirito santo|capixaba/, 'ES'], [/piaui/, 'PI']],
+  titulo: t => /[a-zà-ÿ]/.test(t) ? t : t.toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()).replace(/\s(De|Da|Do|Das|Dos|E)\s/g, x => x.toLowerCase()),
+  ambito(ia, caminho) {
+    const C = Consolida, t = [ia.tomador, ia.unidade].filter(Boolean).join(' '), n = norm(t), pn = norm(caminho || '');
+    const cidN = Object.keys(C.CIDADES).sort((a, b) => b.length - a.length).find(c => new RegExp('\\b' + c + '\\b').test(n));
+    let uf = DocComum.ufDe(t) || (C.TRONCO.find(([re]) => re.test(n)) || [])[1] || (cidN && C.CIDADES[cidN]) || DocComum.ufDe(caminho || '') || (C.TRONCO.find(([re]) => re.test(pn)) || [])[1] || '';
+    if (/federal|universidade federal|republica|uniao|tribunal regional|justica do trabalho|secao judiciaria|subsecao judiciaria|instituto federal|ministerio publico federal|receita federal|inss\b|ibama|ebserh/.test(n)) return { ambito: 'Governo Federal', uf };
+    let cid = (t.match(/(?:munic[ií]pio|prefeitura(?: municipal)?|c[aâ]mara municipal)\s+d[eoa]s?\s+([A-Za-zÀ-ÿ' ]+?)(?:\s*[-–/,(]|\s+\b[A-Z]{2}\b|$)/i) || [])[1];
+    const muni = /municip|prefeitura|camara municipal/.test(n) || !!cid || (cidN && /autarquia|empresa|fundacao|instituto|urbanizacao|transito/.test(n) && !/estad/.test(n));
+    if (muni) {
+      if (!cid) { const ult = [...t.matchAll(/\bd[eoa]s?\s+([A-ZÀ-Ý][\wÀ-ÿ']+(?:\s+(?:d[eoa]s?\s+)?[A-ZÀ-Ý][\wÀ-ÿ']+)*)/g)].pop(); cid = ult ? ult[1] : ''; }
+      cid = String(cid || '').replace(/\s+(secretari\w*|gas|gab\w*|fundos?\b|sec\b|municipal\w*|prefeitura).*$/i, '').trim();
+      cid = cid.replace(/^(?:sa[uú]de|educa[cç][aã]o|assist[eê]ncia(?: social)?|administra[cç][aã]o|obras|infraestrutura|cultura|esportes?|planejamento|finan[cç]as|desenvolvimento[\wÀ-ÿ ]*?)(?:\s+d[eoa]s?\s+|$)/i, '').trim();
+      if (cidN) { const ac = { a: '[aáàâã]', e: '[eéê]', i: '[ií]', o: '[oóôõ]', u: '[uú]', c: '[cç]' }, m = t.match(new RegExp(cidN.replace(/[aeiouc]/g, l => ac[l]), 'i')); cid = m ? m[0] : cidN; }
+      return { ambito: cid ? `Prefeitura de ${C.titulo(cid)}${uf ? ' - ' + uf : ''}` : `Prefeitura${uf ? ' - ' + uf : ''}`, uf };
+    }
+    return { ambito: uf ? `Estado ${C.PREP[uf] || 'de'} ${C.NOMES[uf]}` : 'Estado', uf };
   },
 
   /** agrupa as leituras por contrato e monta cada um */
@@ -4577,15 +4590,28 @@ const Consolida = {
       if (!n) return soltos.push(r);
       (G[n] = G[n] || []).push(r);
     });
-    // o mesmo nº em órgãos diferentes (CNPJ do tomador diferente): separa
-    const grupos = [];
+    // o mesmo nº em órgãos diferentes (CNPJ do tomador diferente): separa — mas só se mais de um lado tiver o contrato
+    const grupos = [], ehCt = r => r._k === 'contrato' || r._k === 'minuta';
     Object.entries(G).forEach(([n, docs]) => {
       const cnpjs = [...new Set(docs.map(r => onlyDigits(r.ia?.cnpjTomador)).filter(c => c.length === 14))];
       if (cnpjs.length < 2) return grupos.push({ n, docs });
-      const por = {}; cnpjs.forEach(c => por[c] = []);
-      docs.forEach(r => { const c = onlyDigits(r.ia?.cnpjTomador); (por[c] || por[cnpjs[0]]).push(r); });
-      Object.values(por).forEach(d => grupos.push({ n, docs: d, repetido: true }));
+      const por = {}; cnpjs.forEach(c => por[c] = []); const sem = [];
+      docs.forEach(r => { const c = onlyDigits(r.ia?.cnpjTomador); (por[c] || sem).push(r); });
+      const comCt = cnpjs.filter(c => por[c].some(ehCt));
+      if (comCt.length < 2) return grupos.push({ n, docs }); // um contrato só, com o CNPJ lido de jeitos diferentes nos aditivos
+      cnpjs.filter(c => !comCt.includes(c)).forEach(c => por[comCt[0]].push(...por[c]));
+      por[comCt[0]].push(...sem);
+      comCt.forEach(c => grupos.push({ n, docs: por[c], repetido: true }));
     });
+    // documento sem nº: vai para o contrato da mesma pasta (a pasta do contrato no .zip)
+    const pasta = r => String(r.path || '').split('/').slice(0, -1).join('/');
+    const restam = [];
+    soltos.forEach(r => {
+      const d = pasta(r); if (!d || d.split('/').length < 2) return restam.push(r);
+      const cont = grupos.map(g => [g, g.docs.filter(x => pasta(x) === d).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+      if (cont.length && (cont.length === 1 || cont[0][1] > cont[1][1])) { r._pasta = true; cont[0][0].docs.push(r); } else restam.push(r);
+    });
+    soltos.length = 0; soltos.push(...restam);
     const L = grupos.map(Consolida.linha).sort((a, b) => (b.marcado - a.marcado) || (a.x.ambito + a.x.contratante).localeCompare(b.x.ambito + b.x.contratante, 'pt-BR') || a.n.localeCompare(b.n, 'pt-BR', { numeric: true }));
     return { L, comuns, soltos };
   },
@@ -4629,9 +4655,10 @@ const Consolida = {
     if (!contratos.length) flags.push(lidos.some(r => r._k === 'minuta') ? 'só a minuta: juntar o contrato assinado' : 'contrato não juntado (só aditivos/pedidos)');
     if (repetido) amar.push('nº repetido em outro órgão: confira');
     if (!docs.some(r => r.ia)) amar.push('nenhum documento lido pela IA');
-    const amb = C.ambito({ tomador: pega('tomador'), unidade: pega('unidade') });
+    const amb = C.ambito({ tomador: pega('tomador'), unidade: pega('unidade') }, base?.path || docs[0]?.path || '');
     const hist = lidos.slice().sort(ordem).map(r => `${data(r) ? fmtDate(data(r)) + ' · ' : ''}${C.curto(r)}${r.ia.alteracoes ? ' — ' + r.ia.alteracoes : ''}`);
-    const tom = pega('tomador'), org = /^(munic[ií]pio|estado|prefeitura|governo)\b/i.test(tom) && /\s[–-]\s/.test(tom) ? tom.split(/\s[–-]\s/).slice(1).join(' – ') : tom;
+    const tom = pega('tomador'), via = tom.match(/(?:atrav[eé]s|por interm[eé]dio|representad[oa])\s+d[eoa]s?\s+(.+)$/i);
+    const org = via ? via[1].trim().replace(/^\w/, l => l.toUpperCase()) : /^(munic[ií]pio|estado|prefeitura|governo)\b/i.test(tom) && /\s[–-]\s/.test(tom) ? tom.split(/\s[–-]\s/).slice(1).join(' – ') : /^(munic[ií]pio|prefeitura(?: municipal)?|estado|governo)\s+d[eoa]s?\s+[\wÀ-ÿ\s]+$/i.test(tom.trim()) && pega('unidade') ? pega('unidade') : tom;
     const x = { item: '', ambito: amb.ambito, contratante: org || pega('unidade') || '', numero: (base?.ia?.numeroContrato && C.num(base.ia.numeroContrato) === n ? String(base.ia.numeroContrato).trim() : n), objeto: pega('objeto'), vtIni, vtFim, vaIni, vaFim, renovPrev: '', renovEnvio: '',
       valorMensal: vm, valorAnual: va, faturamento: null, cctVigente: cctTxt, sindicato: sind, mesBase: mes ? mes.toUpperCase() : '', contatos: '',
       observacoes: `Montado pelo app a partir de ${docs.length} documento(s) no cadastro da empresa em ${fmtDate(hoje)}.\n` + hist.join('\n'), repact };
