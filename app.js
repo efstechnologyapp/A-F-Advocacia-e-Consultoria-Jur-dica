@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.48.5';
+const APP_VERSAO = '1.48.6';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.48.6', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita o nº de registro da convenção (na proposta, aditivo ou apostilamento) vem marcado, mesmo quando o cadastro não traz a cidade (ex.: órgãos estaduais).'] },
   { numero: '1.48.5', data: '03/12/2026', itens: ['Juntada de convenção, ata, edital ou outro documento geral: o cartão da revisão mostra só o resumo (tipo, CCT, vigência), sem os campos de contrato, postos e obrigações; a convenção é gravada com o tipo “Convenção coletiva de trabalho”.'] },
   { numero: '1.48.4', data: '03/12/2026', itens: ['Assistente da CCT vencida: só sugere os contratos vigentes no período da convenção; os iniciados depois do fim dela (ou encerrados antes do início) vêm desmarcados, com o motivo.'] },
   { numero: '1.48.3', data: '03/12/2026', itens: ['Assistente da CCT vencida: a etapa de impacto mostra “sem efeito (histórico)” em vez de valores, e o botão é só “Salvar vínculo (histórico)” — não roda auditoria com convenção vencida.'] },
@@ -4366,7 +4367,11 @@ const DocComum = {
       const fimC = CctSec.fim(info), iniC = (m => m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '')(String(info?.vigencia || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/));
       const foraPer = c => { if (!fimC || fimC >= todayISO()) return ''; const ini = [c.vigTotalIni, c.inicio].find(isISO), fim = [c.fim, c.vigTotalFim].find(isISO); // CCT vencida: só contratos vigentes no período dela
         if (ini && ini > fimC) return `contrato iniciado em ${fmtDate(ini)}, depois do fim desta convenção (${fmtDate(fimC)})`; if (iniC && fim && fim < iniC) return `contrato encerrado em ${fmtDate(fim)}, antes desta convenção`; return ''; };
-      const av = Object.fromEntries(cs.map(c => { const fp = foraPer(c); return [c.codigo, fp ? { ok: false, motivo: fp, cobertas: [], fora: [] } : DocComum.cobre(info, c)]; }));
+      const regW = CctSec.regs((info && info.numero) || W.d.arquivo)[0] || '';
+      const citaW = c => regW && CctSec.regs([c.cct, c.controle?.cctVigente, c.sindicato, c.auditoria?.cct?.numero].filter(Boolean).join(' ')).includes(regW);
+      const av = Object.fromEntries(cs.map(c => { const fp = foraPer(c); if (fp) return [c.codigo, { ok: false, motivo: fp, cobertas: [], fora: [] }]; const cb = DocComum.cobre(info, c);
+        // o próprio contrato (proposta, aditivo, apostilamento) cita esta convenção: é dela, mesmo sem a cidade no cadastro
+        return [c.codigo, citaW(c) && cb.ok !== true ? { ...cb, ok: true, motivo: `o contrato cita esta convenção (${regW})${cb.motivo && cb.ok === false ? ' — atenção: ' + cb.motivo : ''}` } : citaW(c) ? { ...cb, motivo: cb.motivo + ` · o contrato cita esta convenção (${regW})` } : cb]; }));
       if (!W.sel) { const v = W.d.valePara; W.sel = v && v.tipo === 'lista' && !DocComum._sug?.[W.d.id] ? v.contratos.slice() : cs.filter(c => av[c.codigo].ok === true).map(c => c.codigo); }
       const ordem = cs.slice().sort((a, b) => (av[b.codigo].ok === true) - (av[a.codigo].ok === true) || (av[b.codigo].ok === null) - (av[a.codigo].ok === null));
       const naoBate = W.sel.filter(cod => av[cod] && av[cod].ok === false);
