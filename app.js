@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.9';
+const APP_VERSAO = '1.50.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.1', data: '03/12/2026', itens: ['Auditoria consultiva: ao clicar em “Analisar”, abre o painel de progresso no meio da tela (contrato a contrato, com a CCT de referência e a repactuação de cada um, erros com o motivo e “Tentar de novo”). Minimiza para o selo do canto, e “abrir” volta ao painel.'] },
+  { numero: '1.50.0', data: '03/12/2026', itens: ['Auditoria consultiva mais leve: as convenções já lidas pelo app vão para a IA como resumo (pisos das funções do contrato, benefícios, vigência e data-base), não mais o PDF inteiro — evita o “servidor demorou demais” em contratos com várias CCTs.', 'Contrato que estourar o tempo é tentado de novo automaticamente no fim da fila.'] },
   { numero: '1.49.9', data: '03/12/2026', itens: ['Assistente da CCT: a atividade da convenção só marca o contrato por palavra específica (ex.: transporte, limpeza) — “terceirização de serviços”, comum a todos os contratos, não marca mais.'] },
   { numero: '1.49.8', data: '03/12/2026', itens: ['Funções da CCT: “posto de portaria” casa com “Porteiro” e “posto de recepção” com “Recepcionista”.'] },
   { numero: '1.49.7', data: '03/12/2026', itens: ['Aba CCTs: base territorial sempre resumida (“PE — 127 municípios”), também quando a convenção traz a lista num texto só.'] },
@@ -8059,11 +8061,29 @@ const AuditCons = {
   ITENS: [['reajuste', 'Reajuste'], ['repactuacao', 'Repactuação / apostilamento'], ['revisao', 'Revisão'], ['reequilibrio', 'Reequilíbrio econômico-financeiro']],
   NI: 'Não identificado',
   /** arquivos do contrato no Drive (inventário documental ligado ao contrato) */
-  arquivos(e, c) {
+  /** CCTs já lidas pelo app vão para a IA como resumo (pisos das funções do contrato, benefícios, vigência) em vez do PDF:
+   *  a análise fica bem mais leve e não estoura o tempo do servidor quando o contrato tem várias convenções */
+  cctLidas(e, c) {
+    const hoje = todayISO();
+    return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => d.cctInfo && CctSec.ehCCT(d) && DocComum.funcoesDe(d.cctInfo).some(f => num(f.piso)) && !(CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < hoje) && !(c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false));
+  },
+  cctResumo(e, c) {
+    const L = AuditCons.cctLidas(e, c); if (!L.length) return [];
+    const postos = [...new Set((c.auditoria?.postos || []).map(p => p.funcao).concat(DB.where('maoDeObra', m => m.empresaId === c.empresaId && m.contrato === c.codigo && !m.competencia).map(m => m.posto)).filter(Boolean))];
+    const orc = Math.floor(2600 / L.length);
+    return L.map(d => {
+      const I = d.cctInfo, fs = DocComum.funcoesDe(I).filter(f => num(f.piso)), wf = fs.map(f => ({ f, w: DocComum._fn(f.funcao) }));
+      let us = postos.map(p => DocComum.melhor(wf, DocComum._fn(p))).filter(Boolean).map(h => h.f); us = [...new Set(us)]; if (!us.length) us = fs.slice(0, 12);
+      const t = `${I.numero || d.arquivo} (${[I.categoria, I.vigencia && 'vigência ' + I.vigencia, I.dataBase && 'data-base ' + I.dataBase].filter(Boolean).join('; ')}) — pisos: ${us.map(f => f.funcao + ' R$ ' + fmtNum(num(f.piso))).join('; ')}${(I.beneficios || []).length ? ' — benefícios: ' + I.beneficios.map(b => b.nome + (num(b.valor) ? ' R$ ' + fmtNum(num(b.valor)) : '') + (b.obs ? ' (' + b.obs + ')' : '')).join('; ') : ''}${I.reajusteProximo ? ' — reajuste: ' + I.reajusteProximo : ''}`;
+      return t.length > orc ? t.slice(0, orc - 1) + '…' : t;
+    });
+  },
+  arquivos(e, c, semCctLida) {
     const vistos = new Set();
     // CCT vinculada de outra categoria (ex.: limpeza num contrato de cozinheiras) não vai para a leitura da IA
     const hoje = todayISO(); // CCT vencida: histórico, não vai para a IA
     return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false)).filter(d => !(d.cctInfo && CctSec.ehCCT(d) && CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < hoje))
+      .filter(d => !(semCctLida && AuditCons.cctLidas(e, c).some(x => x.id === d.id)))
       .map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
       .filter(a => a.fileId && !vistos.has(a.fileId) && vistos.add(a.fileId));
   },
@@ -8452,9 +8472,9 @@ const AuditCons = {
     $('#acEdit', m)?.addEventListener('click', () => AuditCons.corrigir(e, DB.get('contratos', c.id) || c, volta));
   },
   async analisar(e, c) {
-    const arqs = AuditCons.arquivos(e, c);
+    const arqs = AuditCons.arquivos(e, c, true), convs = AuditCons.cctResumo(e, c);
     if (!arqs.length) throw new Error('este contrato não tem PDF no Drive — junte o contrato primeiro');
-    const ctx = { codigo: c.codigo, tomador: c.tomador, unidade: c.unidade, numero: c.numero, inicio: c.inicio, fim: c.fim, valorMensal: c.valorMensal, reajuste: c.reajuste, aditivos: c.aditivos };
+    const ctx = { codigo: c.codigo, tomador: c.tomador, unidade: c.unidade, numero: c.numero, inicio: c.inicio, fim: c.fim, valorMensal: c.valorMensal, reajuste: c.reajuste, aditivos: c.aditivos, ...(convs.length ? { convencoesColetivasJaLidas: convs } : {}) };
     const r = await apiT('auditarContrato', { contexto: ctx, arquivos: arqs }, 340000);
     const cur = DB.get('contratos', c.id) || c;
     // completa só os campos vazios do cadastro com o que a IA leu (nada é sobrescrito)
@@ -8591,7 +8611,7 @@ const AuditCons = {
       if (re && desde) { const resto = fila.filter(c => String(c.auditoria?.em || '') < desde); if (resto.length < fila.length && await UI.confirm(`${fila.length - resto.length} contrato(s) já foram refeitos na rodada anterior (iniciada em ${fmtDateTime(desde)}). Continuar só dos ${resto.length} que faltam?`, 'Continuar dos que faltam', false)) fila = resto; else desde = ''; Report.dialog(e); m = $('#modal'); }
       if (re && !desde) try { localStorage.setItem(k, new Date().toISOString()); } catch (_) {}
       if (!fila.length) { b.disabled = false; return UI.toast('Nenhum contrato pendente nessa seleção.', 'ok'); }
-      AuditCons.rodar(m, e, fila, '', { escopo: AuditCons.escopo(e, g), onFim: R => { if (re && !R.erro.length && !R.parado) try { localStorage.removeItem(k); } catch (_) {} } });
+      AuditCons.rodar(m, e, fila, '', { escopo: AuditCons.escopo(e, g), re, painel: true, onFim: R => { if (re && !R.erro.length && !R.parado) try { localStorage.removeItem(k); } catch (_) {} } });
     };
   },
 
@@ -8610,7 +8630,8 @@ const AuditCons = {
     const chave = Tarefa.chave(e), base = { empresa: e.fantasia || e.razao, titulo: titulo || 'Auditoria consultiva', n: fila.length, i: 0, ok: 0, erros: 0 };
     try { let tr = await Tarefa.api('pegar', chave, base); if (tr && tr.ok === false && tr.tarefa.por === Tarefa.eu && Date.now() - tr.tarefa.at > 5 * 60000 && await UI.confirm(`A análise que você começou em outro aparelho está sem sinal há ${Math.round((Date.now() - tr.tarefa.at) / 60000)} min (aparelho desligado ou aba fechada?). Continuar deste aparelho, de onde parou?`, 'Continuar daqui', false)) tr = await Tarefa.api('pegar', chave, base, true); if (tr && tr.ok === false) { const t = tr.tarefa; AuditCons._rodando = false; if ($('#acLote')) $('#acLote').disabled = true; Tarefa.render(); return UI.toast(`${Tarefa.quem(t)} já está rodando esta análise (${Math.min((t.i || 0) + 1, t.n)} de ${t.n}). Acompanhe o progresso pelo selo — “Analisar” libera quando terminar.`, 'warn', 9000); } } catch (_) { /* sem conexão com o servidor: segue sem a trava */ }
     const Pq = () => $('#acProg'), Bq = () => $('#acLote');
-    const R = AuditCons._run = { titulo: titulo || 'Auditoria consultiva', escopo: o.escopo || [...new Set(fila.map(tomadorBase))].join(', '), cods: fila.map(c => c.codigo), feitos: [], n: fila.length, i: 0, ok: 0, erro: [], cod: '', ini: Date.now(), fim: false, abrir: o.abrir || null };
+    const R = AuditCons._run = { titulo: titulo || 'Auditoria consultiva', escopo: o.escopo || [...new Set(fila.map(tomadorBase))].join(', '), cods: fila.map(c => c.codigo), feitos: [], n: fila.length, i: 0, ok: 0, erro: [], cod: '', ini: Date.now(), fim: false, abrir: o.abrir || null, e, re: !!o.re, itens: fila.map(c => ({ c, st: 'esp' })), filtro: 'todos' };
+    if (o.painel) AuditCons.painel();
     AuditCons._parar = false; AuditCons._rodando = true; if (Bq()) Bq().disabled = true;
     $('.ac-lote')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     for (const [i, c] of fila.entries()) {
@@ -8621,23 +8642,81 @@ const AuditCons = {
       AuditCons._prog = `<div class="ac-prog">${titulo ? `<div class="small"><b>${esc(titulo)}</b></div>` : ''}<div><b>${i + 1} de ${fila.length}</b> · ${esc(c.codigo)} — ${esc(R.onde)}${AuditCons.resta() ? ' · ' + AuditCons.resta() : ''}</div><div class="bar"><i style="width:${Math.round(i / fila.length * 100)}%"></i></div><button type="button" class="btn ghost sm" id="acStop">Parar</button></div>`;
       if (P) { P.innerHTML = AuditCons._prog; $('#acStop', P).onclick = () => AuditCons.parar(); }
       AuditCons.selo();
-      try { await AuditCons.analisar(e, c); R.ok++; R.feitos.push(c.codigo); o.onItem && o.onItem(c, true); AuditCons.atualizarTela(); AuditCons.contador(e, $('#modal select[name=grupo]')?.value || ''); }
-      catch (er) { R.erro.push({ c, msg: er.message }); o.onItem && o.onItem(c, false, er.message); }
+      const It = R.itens[i]; It.st = 'now'; AuditCons.painelDraw();
+      try { await AuditCons.analisar(e, c); R.ok++; R.feitos.push(c.codigo); It.st = 'ok'; o.onItem && o.onItem(c, true); AuditCons.atualizarTela(); AuditCons.contador(e, $('#modal select[name=grupo]')?.value || ''); }
+      catch (er) { R.erro.push({ c, msg: er.message }); It.st = 'err'; It.msg = er.message; o.onItem && o.onItem(c, false, er.message); }
+      AuditCons.painelDraw();
+    }
+    // tempo esgotado no servidor: tenta de novo uma vez, no fim da fila
+    for (const x of R.erro.filter(x => /demorou/.test(x.msg))) {
+      if (AuditCons._parar) break;
+      Object.assign(R, { cod: x.c.codigo, onde: 'nova tentativa · ' + tomadorBase(x.c) });
+      const P = Pq(); AuditCons._prog = `<div class="ac-prog"><div><b>Nova tentativa</b> · ${esc(x.c.codigo)} — o servidor tinha demorado demais</div><div class="bar"><i style="width:100%"></i></div><button type="button" class="btn ghost sm" id="acStop">Parar</button></div>`;
+      if (P) { P.innerHTML = AuditCons._prog; $('#acStop', P).onclick = () => AuditCons.parar(); } AuditCons.selo();
+      const It = R.itens.find(y => y.c.id === x.c.id) || {}; It.st = 'now'; It.nova = 1; AuditCons.painelDraw();
+      try { await AuditCons.analisar(e, x.c); R.ok++; R.feitos.push(x.c.codigo); R.erro = R.erro.filter(y => y !== x); It.st = 'ok'; o.onItem && o.onItem(x.c, true); AuditCons.atualizarTela(); }
+      catch (er) { x.msg = er.message; It.st = 'err'; It.msg = er.message; }
+      AuditCons.painelDraw();
     }
     R.parado = AuditCons._parar && R.ok + R.erro.length < fila.length;
     Tarefa.api('soltar', chave, { ...base, i: R.i + 1, ok: R.ok, erros: R.erro.length }).catch(() => {});
     AuditCons._rodando = false; R.fim = true; R.i = fila.length; AuditCons.atualizarTela(); if (Bq()) Bq().disabled = false;
     AuditCons.contador(e, $('#modal select[name=grupo]')?.value || '');
     const P = Pq(); if (P) P.innerHTML = `<div class="notice ${R.erro.length ? 'warn' : 'soft'}">${icon(R.erro.length ? 'alert' : 'check')}<div><b>${R.parado ? 'Análise interrompida' : 'Análise concluída'} — ${esc(R.escopo)}</b> <small class="muted">(${esc(fmtDateTime(new Date().toISOString()))})</small><br>${R.ok} de ${R.n} contrato(s) analisados${R.feitos.length ? ': ' + esc(R.feitos.join(', ')) : ''}.${R.parado ? ` Faltaram ${R.n - R.ok - R.erro.length}; clique em “Analisar” para continuar.` : ''}${R.erro.length ? `<br>Não analisados (${R.erro.length}):<ul>${R.erro.map(x => `<li>${esc(x.c.codigo)}: ${esc(x.msg)}</li>`).join('')}</ul><small>Para tentar de novo só ${R.erro.length > 1 ? 'esses' : 'esse'}, clique em “Analisar” (com “Refazer” ligado, o app oferece continuar só dos que faltam).</small>` : ''}</div></div>`;
-    o.onFim && o.onFim(R);
-    AuditCons.selo();
+    R.fimEm = Date.now(); o.onFim && o.onFim(R);
+    AuditCons.painelDraw(); AuditCons.selo();
   },
   parar() { AuditCons._parar = true; UI.toast('Vai parar ao terminar o contrato atual.'); },
   resta() { const R = AuditCons._run; if (!R || R.i < 1) return ''; const m = Math.round((Date.now() - R.ini) / R.i * (R.n - R.i) / 60000); return m < 1 ? 'menos de 1 min' : m < 60 ? `≈ ${m} min` : `≈ ${Math.floor(m / 60)} h ${m % 60} min`; },
+  /** painel de progresso da auditoria (meio da tela), no padrão do da juntada de documentos: minimiza para o selo do canto */
+  painel() {
+    const R = AuditCons._run; if (!R) return;
+    UI.modal({ title: 'Auditoria consultiva (IA)', sub: esc(`${R.e?.fantasia || R.e?.razao || ''} · ${R.escopo}${R.re ? ' · refazendo os já analisados' : ''}`), wide: true, body: '<div id="acPainel"></div>', foot: '<div id="acPF" style="display:flex;gap:8px;justify-content:flex-end;width:100%"></div>' });
+    AuditCons.painelDraw();
+  },
+  painelInfo(it) {
+    if (it.st === 'err') return `<div class="ap-i err">Erro: ${esc(it.msg || '')}${/demorou/.test(it.msg || '') && !it.nova ? ' — vai de novo no fim' : ''}</div>`;
+    if (it.st === 'now') { let n = 0, k = 0; try { n = AuditCons.arquivos(AuditCons._run.e, it.c, true).length; k = AuditCons.cctResumo(AuditCons._run.e, it.c).length; } catch (_) {} return `<div class="ap-i">${it.nova ? 'nova tentativa — ' : ''}lendo ${n} PDF(s)${k ? ` + ${k} convenção(ões) já lida(s), em resumo` : ''}…</div>`; }
+    if (it.st !== 'ok') return '';
+    const c = DB.get('contratos', it.c.id) || it.c, ref = Controle.cctRef(c), K = AuditCons.cct(c), reg = ref.d ? (CctSec.regs(ref.d.cctInfo?.numero || ref.d.arquivo)[0] || ref.d.cctInfo?.numero || 'CCT') : '';
+    it.ref = ref.ok; it.imp = K && K.imp > 0 && K.pedida !== 'sim' ? K.imp : 0;
+    return `<div class="ap-i ok">${ref.ok ? `CCT de referência: ${esc(reg)} ✓` : `<span style="color:var(--warning,#b7791f)">${esc(Controle.ROTREF[ref.sit] || 'CCT a conferir')}</span>`}${it.imp ? ` · repactuação a pedir +${esc(fmtMoney(it.imp))}/mês` : ref.ok ? ' · sem repactuação a pedir' : ''}</div>`;
+  },
+  painelDraw() {
+    const R = AuditCons._run, P = $('#acPainel'); if (!R || !P) return;
+    const cnt = { ok: 0, err: 0, esp: 0, now: 0 }; R.itens.forEach(x => cnt[x.st]++);
+    const n = R.itens.length, feitos = cnt.ok + cnt.err, pct = n ? Math.floor(feitos / n * 100) : 0, w = k => (cnt[k] / (n || 1) * 100).toFixed(2) + '%', F = R.filtro, hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const chip = (k, rot, cor, v) => `<button type="button" class="dp-chip${F === k ? ' on' : ''}" data-apf="${k}">${cor ? `<i style="background:${cor}"></i>` : ''}${rot} ${v}</button>`;
+    const IC = { ok: '<b class="ap-ok">✓</b>', err: '<b class="ap-er">✗</b>', now: '<span class="pb-spin"></span>', esp: '<span class="ap-es">◌</span>' };
+    const lin = R.itens.filter(x => F === 'todos' || x.st === F || (F === 'esp' && x.st === 'now')).map(x => `<div class="ap-row${x.st === 'now' ? ' now' : ''}"><span class="ap-ic">${IC[x.st]}</span><div><b>${esc(x.c.codigo)}</b> <span class="muted">· ${esc(tomadorBase(x.c) + (x.c.unidade ? ' · ' + x.c.unidade : ''))}</span>${AuditCons.painelInfo(x)}</div></div>`).join('');
+    const agora = R.itens.find(x => x.st === 'now');
+    let topo;
+    if (!R.fim) topo = `<div class="dp-t"><b>Analisando ${Math.min(feitos + 1, n)} de ${n} contrato(s) — ${pct}%</b><span class="muted small">iniciado às ${hm(R.ini)}${AuditCons.resta() ? ' · ' + AuditCons.resta() + ' restante(s)' : ''}</span></div>
+      <div class="dp-bar"><i style="width:${w('ok')};background:#1f8a4c"></i><i style="width:${w('err')};background:#b4233c"></i></div>
+      <div class="dp-cnt">${chip('todos', 'Todos', '', n)}${chip('ok', 'Analisados', '#1f8a4c', cnt.ok)}${chip('err', 'Com erro', '#b4233c', cnt.err)}${chip('esp', 'Aguardando', '#9aa3ad', cnt.esp + cnt.now)}</div>
+      ${agora ? `<div class="dp-now">Agora: <b>${esc(agora.c.codigo)}</b> — ${esc(tomadorBase(agora.c))}</div>` : ''}
+      <div class="dp-act"><small class="muted">Cada contrato analisado fica salvo na hora. Se a janela fechar ou a internet cair, clique em “Analisar” de novo: o app continua dos que faltam.</small><span class="btn-row"><button type="button" class="btn ghost sm" id="apMin">Minimizar e continuar usando o app</button><button type="button" class="btn ghost sm" id="apPar"${AuditCons._parar ? ' disabled' : ''}>${AuditCons._parar ? 'Parando após o atual…' : 'Parar'}</button></span></div>`;
+    else {
+      const imp = R.itens.reduce((t, x) => t + (x.imp || 0), 0), nImp = R.itens.filter(x => x.imp).length, okRef = R.itens.filter(x => x.st === 'ok' && x.ref).length, errs = R.itens.filter(x => x.st === 'err');
+      topo = `<div class="dp-t"><b>${R.parado ? 'Interrompida' : 'Concluída'}: ${n} contrato(s) — ${cnt.ok} analisado(s)${cnt.err ? `, ${cnt.err} com erro` : ''}</b><span class="muted small">${hm(R.ini)} → ${hm(R.fimEm || Date.now())}</span></div>
+        <div class="dp-bar"><i style="width:${w('ok')};background:#1f8a4c"></i><i style="width:${w('err')};background:#b4233c"></i></div>
+        <div class="dp-cnt">${chip('todos', 'Todos', '', n)}${chip('ok', 'Analisados', '#1f8a4c', cnt.ok)}${chip('err', 'Com erro', '#b4233c', cnt.err)}${cnt.esp ? chip('esp', 'Não analisados', '#9aa3ad', cnt.esp) : ''}</div>
+        ${errs.length || cnt.esp ? `<div class="notice warn" style="margin-top:8px">${icon('alert')}<div>${errs.length ? `<b>Com erro:</b> ${errs.map(x => `${esc(x.c.codigo)} — ${esc(x.msg || '')}`).join('; ')}. ` : ''}<button type="button" class="btn ghost sm" id="apDeNovo">Tentar de novo ${errs.length && cnt.esp ? 'os que faltam' : errs.length ? 'os com erro' : 'os não analisados'}</button></div></div>` : ''}
+        <div class="ap-kp"><div class="cs-box"><small class="muted">Repactuação a pedir</small><b>${imp ? '+' + esc(fmtMoney(imp)) + '/mês' : 'R$ 0'}</b><small class="muted">${nImp} contrato(s)</small></div><div class="cs-box"><small class="muted">CCT de referência</small><b>${okRef} de ${cnt.ok} ✓</b><small class="muted">vigente e aplicável</small></div></div>`;
+    }
+    P.innerHTML = `<div class="dprog">${topo}</div><div class="ap-list">${lin || '<p class="muted small">Nenhum contrato nesta situação.</p>'}</div>`;
+    const PF = $('#acPF'); if (PF) PF.innerHTML = R.fim ? `<button class="btn ghost" id="apPn">Ver o painel</button><button class="btn primary" id="apRel">${icon('printer')} Gerar o relatório</button>` : `<button class="btn ghost" data-close>Minimizar</button>`;
+    $$('[data-apf]', P).forEach(b => b.onclick = () => { R.filtro = b.dataset.apf; AuditCons.painelDraw(); });
+    $('#apMin', P) && ($('#apMin', P).onclick = () => UI.closeModal());
+    $('#apPar', P) && ($('#apPar', P).onclick = () => { AuditCons.parar(); AuditCons.painelDraw(); });
+    $('#apDeNovo', P) && ($('#apDeNovo', P).onclick = () => { const f = R.itens.filter(x => x.st !== 'ok').map(x => DB.get('contratos', x.c.id) || x.c); UI.closeModal(); AuditCons.rodar(null, R.e, f, R.titulo === 'Auditoria consultiva' ? '' : R.titulo, { escopo: R.escopo, re: R.re, painel: true }); });
+    $('#apPn') && ($('#apPn').onclick = () => { UI.closeModal(); R.fechado = true; location.hash = `#/empresa/${R.e.id}/painel`; });
+    $('#apRel') && ($('#apRel').onclick = () => { UI.closeModal(); R.fechado = true; Report.dialog(R.e); });
+  },
   /** selo no canto da tela: aparece quando a análise está rodando e o quadro de progresso não está à vista */
   selo() {
     const R = AuditCons._run; let el = $('#acSelo');
-    if (!R || $('#acProg') || R.fechado) { el?.remove(); return; }
+    if (!R || $('#acProg') || $('#acPainel') || R.fechado) { el?.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'acSelo'; document.body.appendChild(el); }
     el.className = 'ac-selo' + (R.fim ? (R.erro.length ? ' warn' : ' ok') : '');
     el.innerHTML = R.fim
@@ -8645,7 +8724,7 @@ const AuditCons = {
       : `<div class="r"><b>${icon('sparkle')} ${esc(R.titulo)}</b><small>${R.i + 1} de ${R.n}</small></div><div class="bar"><i style="width:${Math.round(R.i / R.n * 100)}%"></i></div><div class="r"><small>${esc(R.cod)} · ${esc(R.onde || '')}${AuditCons.resta() ? '<br>' + AuditCons.resta() + ' restante(s)' : ''}${R.erro.length ? ` · ${R.erro.length} erro(s)` : ''}</small><span><button type="button" data-sv>ver</button> <button type="button" data-sp>parar</button></span></div>`;
     $('[data-sx]', el)?.addEventListener('click', () => { R.fechado = true; el.remove(); });
     $('[data-sp]', el)?.addEventListener('click', () => AuditCons.parar());
-    $('[data-sv]', el)?.addEventListener('click', () => { if (R.fim) { R.fechado = true; el.remove(); } (R.abrir || (() => location.hash.includes('/empresa/') && Report.dialog(DB.get('empresas', location.hash.split('/')[2]))))(); });
+    $('[data-sv]', el)?.addEventListener('click', () => { if (R.fim) { R.fechado = true; el.remove(); } (R.abrir || (() => AuditCons.painel()))(); });
   },
 
   /* ---------- quadro comparativo e relatório geral ---------- */
