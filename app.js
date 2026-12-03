@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.1';
+const APP_VERSAO = '1.50.2';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.2', data: '03/12/2026', itens: ['Cadastro feito pelos documentos (sem planilha de controle): quando a auditoria lê no contrato um valor mensal maior que o do cadastro (ou o cadastro trouxe o total do período), o valor é corrigido sozinho, com a nota “corrigido pelo documento — o cadastro trazia …”. Vale também para os contratos já analisados, ao abrir a empresa.'] },
   { numero: '1.50.1', data: '03/12/2026', itens: ['Auditoria consultiva: ao clicar em “Analisar”, abre o painel de progresso no meio da tela (contrato a contrato, com a CCT de referência e a repactuação de cada um, erros com o motivo e “Tentar de novo”). Minimiza para o selo do canto, e “abrir” volta ao painel.'] },
   { numero: '1.50.0', data: '03/12/2026', itens: ['Auditoria consultiva mais leve: as convenções já lidas pelo app vão para a IA como resumo (pisos das funções do contrato, benefícios, vigência e data-base), não mais o PDF inteiro — evita o “servidor demorou demais” em contratos com várias CCTs.', 'Contrato que estourar o tempo é tentado de novo automaticamente no fim da fila.'] },
   { numero: '1.49.9', data: '03/12/2026', itens: ['Assistente da CCT: a atividade da convenção só marca o contrato por palavra específica (ex.: transporte, limpeza) — “terceirização de serviços”, comum a todos os contratos, não marca mais.'] },
@@ -2564,6 +2565,7 @@ const Consult = {
     const e = DB.get('empresas', eid);
     if (!e) { v.innerHTML = `<div class="empty">${icon('alert')}<p>Empresa não encontrada.</p></div>`; return; }
     const T = TABS.find(t => t[0] === tab) || TABS[0];
+    setTimeout(() => AuditCons.corrigeValores(e).catch(() => {}), 800); // cadastro pelos documentos: valor mensal lido errado → valor do contrato
     if (tab === 'relatorios') { history.replaceState(null, '', '#/empresa/' + e.id + '/painel'); setTimeout(() => Report.dialog(e), 300); } // a aba Relatórios saiu: o relatório se emite só pela janela
     App.crumbs([{ t: 'Consultoria', href: '/empresas' }, { t: e.fantasia || e.razao, href: '/empresa/' + eid }, { t: T[1] }]);
     const count = c => empRecs(c, eid).length;
@@ -8231,14 +8233,31 @@ const AuditCons = {
   /** valor mensal ATUAL (cadastro/planilha) e, se o documento disser outro, de onde vem a diferença */
   valor(c) {
     const vl = c.auditoria?.valores || {}, m1 = num(c.valorMensal), m2 = num(vl.mensal), plan = !!c.controle, src = plan ? 'planilha' : 'cadastro', X = { v: m1 ?? m2, fonte: m1 !== null ? src : 'documento', nota: '', diverge: null };
-    if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) Object.assign(X, { fonte: 'documento', ok: true, okTit: AuditCons.okT(c, vl.ref) }); return X; }
+    if (m1 === null || m2 === null || Math.abs(m1 - m2) / Math.max(m1, m2) <= .01) { if (m1 !== null && m2 === null && plan) X.nota = 'fonte: planilha'; if (m1 !== null && m2 !== null) Object.assign(X, { fonte: 'documento', ok: true, okTit: AuditCons.okT(c, vl.ref) }); const k = (c.correcoes || []).filter(x => x.campo === 'valor mensal').pop(); if (k && X.ok) X.nota = `corrigido pelo documento — o cadastro trazia ${k.de !== null && k.de !== undefined ? fmtMoney(k.de) : 'outro valor'}`; return X; }
     const rz = m1 / m2, Mz = AuditCons.meses(c);
     if (Mz.n > 1 && Math.abs(rz - Mz.n) / Mz.n < .04) // a planilha/cadastro traz o valor TOTAL do período na coluna de valor mensal: mostra o da planilha e aponta
-      return { v: m1, fonte: src, nota: '', diverge: { o: 'valor mensal', txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês', `o valor da ${src} corresponde ao total de ${Mz.txt}`) } };
+      return { v: m1, fonte: src, nota: '', diverge: { o: 'valor mensal', tot: true, v: m2, txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês', `o valor da ${src} corresponde ao total de ${Mz.txt}`) } };
     if (c.retro && Math.abs((num(c.retro.valorMensal) || 0) - m1) < 1) X.nota = `fonte: planilha e ${c.retro.arquivo || 'tabela de repactuação'} — o contrato juntado traz ${fmtMoney(m2)} (valor inicial); juntar o apostilamento/aditivo da repactuação`;
     else if (m1 > m2) X.diverge = { o: 'valor mensal', v: m2, txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês (valor inicial)', 'se houve repactuação ou acréscimo, juntar o termo aditivo ou apostilamento') };
     else X.diverge = { o: 'valor mensal', v: m2, ref: vl.ref || '', txt: AuditCons.dv(c, vl.ref, fmtMoney(m2) + '/mês') };
     return X;
+  },
+  /** cadastro feito pelos documentos (sem planilha de controle): se a auditoria lê no contrato um valor mensal MAIOR
+   *  (ou o cadastro trouxe o total do período no lugar do mensal), o cadastro passa a usar o valor do documento.
+   *  Valor do cadastro maior que o do contrato não é trocado: pode ser repactuação/aditivo (fica a legenda vermelha). */
+  corrigeValor(c) {
+    if (c.controle || !c.auditoria || c.auditoria.manual) return null;
+    const X = AuditCons.valor(c), m1 = num(c.valorMensal), m2 = num(c.auditoria.valores?.mensal);
+    if (!X.diverge || m2 === null || !(X.diverge.tot || m1 === null || m1 < m2)) return null;
+    const ref = c.auditoria.valores?.ref || '';
+    return { ...c, valorMensal: m2, ...(num(c.auditoria.valores?.global) !== null ? { valorAnual: num(c.auditoria.valores.global) } : {}),
+      correcoes: [...(c.correcoes || []), { campo: 'valor mensal', de: m1, para: m2, ref, fonte: AuditCons.docNome(c), em: new Date().toISOString() }] };
+  },
+  /** aplica a correção acima aos contratos já analisados (uma vez por sessão e empresa) */
+  async corrigeValores(e) {
+    AuditCons._cv = AuditCons._cv || {}; if (AuditCons._cv[e.id]) return; AuditCons._cv[e.id] = 1;
+    const L = empRecs('contratos', e.id).map(AuditCons.corrigeValor).filter(Boolean);
+    if (L.length) { await DB.save('contratos', L); UI.toast(`${L.length} contrato(s) com o valor mensal corrigido pelo documento (o cadastro trazia outro valor).`, 'ok', 8000); App.render(true); }
   },
   /* ===== CONFERÊNCIA planilha/sistema × documentos =====
      O relatório mostra o dado da planilha/cadastro (é o que se audita). Se o documento lido pela IA confirma: ✓ verde.
@@ -8501,7 +8520,7 @@ const AuditCons = {
     if (cf) alerta.push(`Há PDFs de contratos diferentes ligados a este contrato (${[cf.proprio, ...cf.outros.map(o => o.n)].filter((x, i, l) => l.indexOf(x) === i).join(', ')}) — corrija em Conferência com a pasta.`);
     const novo = { ...cur, ...add, auditoria: { ...r, em: new Date().toISOString(), arquivos: arqs.map(a => a.nome), alerta: alerta.join(' ') } };
     if (!isISO(novo.fim)) { const f = AuditCons.fimCalc(novo); if (f) { novo.fim = f.fim; if (!isISO(novo.inicio)) novo.inicio = f.inicio; if (!novo.prazo) novo.prazo = `${f.meses} meses (término calculado: início + prazo)`; } }
-    await DB.save('contratos', novo);
+    await DB.save('contratos', AuditCons.corrigeValor(novo) || novo);
     return r;
   },
   /** correção manual: vigência e reajuste */
