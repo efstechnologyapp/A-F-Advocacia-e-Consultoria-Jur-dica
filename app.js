@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.49.3';
+const APP_VERSAO = '1.49.4';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.49.4', data: '03/12/2026', itens: ['Corrigida a auditoria que dava erro em todos os contratos (“não tem PDF no Drive”): a lista de arquivos enviados à IA tinha deixado de ser montada ao separar as CCTs vencidas.', 'Assistente da CCT: o motivo de cada erro aparece no resultado.'] },
   { numero: '1.49.3', data: '03/12/2026', itens: ['Vigência da convenção escrita por extenso (ex.: “1º de janeiro de 2025 a 31 de dezembro de 2025”) agora é reconhecida: a CCT aparece como vigente ou vencida (não mais “vigência?”), e a vencida é tratada como histórico.'] },
   { numero: '1.49.2', data: '03/12/2026', itens: ['Assistente de convenção vencida: contratos sem data de início, mas com o ano no número (ex.: 013/2026), já não vêm marcados para uma CCT que terminou antes desse ano.'] },
   { numero: '1.49.1', data: '03/12/2026', itens: ['Várias convenções juntadas de uma vez: depois de aplicar, o assistente abre uma após a outra — ao salvar a vinculação de uma, segue sozinho para a próxima.'] },
@@ -4412,6 +4413,7 @@ const DocComum = {
       body = `<div class="wz-ok"><div class="ic">${W.parado ? '⏸' : '✓'}</div><div><h3>${W.parado ? 'Auditoria interrompida' : 'Auditoria com a CCT concluída'}</h3><p class="muted">${W.parado ? `${fe} de ${L.length} contrato(s) analisados — reabra o assistente para continuar dos que faltam · ` : `${L.length} contrato(s) · `}${err} com erro · ${sem} sem planilha de custos (ficou a estimativa)</p></div></div>
         <div class="wz-kp"><div><b>+${fmtMoneyShort(tot)}</b><span>repactuação por mês (${ap} contrato(s) a pedir)</span></div><div><b>${fmtMoneyShort(S.carteira + S.cct.reduce((t, x) => t + x.K.imp, 0))}</b><span>carteira mensal atualizada</span></div><div><b>${S.carteira ? (tot / S.carteira * 100).toFixed(1).replace('.', ',') + '%' : '—'}</b><span>sobre a carteira</span></div></div>
         <p class="small">O painel, a leitura do período e o relatório já estão atualizados.</p>`;
+      if (err) body += `<div class="notice warn" style="margin-top:10px">${icon('alert')}<div><b>Contratos com erro:</b><ul style="margin:4px 0 0;padding-left:18px">${Object.entries(W.res).filter(([, r]) => r.erro).map(([cod, r]) => `<li><b>${esc(cod)}</b> — ${esc(r.erro)}</li>`).join('')}</ul></div></div>`;
       foot = `${err ? '<button class="btn ghost" id="wzErr">Ver os contratos com erro</button>' : ''}<button class="btn ghost" id="wzPn">Ver o painel</button>${W.depois && Docs._filaCCT ? '<button class="btn primary" id="wzProx">Seguir para o próximo →</button>' : '<button class="btn primary" id="wzRp">Gerar o relatório</button>'}`;
     }
     const fimV = info && CctSec.fim(info);
@@ -8030,8 +8032,9 @@ const AuditCons = {
   arquivos(e, c) {
     const vistos = new Set();
     // CCT vinculada de outra categoria (ex.: limpeza num contrato de cozinheiras) não vai para a leitura da IA
-    const hoje = todayISO();
-    return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false)).filter(d => !(d.cctInfo && CctSec.ehCCT(d) && CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < hoje)) // CCT vencida: histórico, não vai para a IA.map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
+    const hoje = todayISO(); // CCT vencida: histórico, não vai para a IA
+    return DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id }).filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false)).filter(d => !(d.cctInfo && CctSec.ehCCT(d) && CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < hoje))
+      .map(d => ({ fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
       .filter(a => a.fileId && !vistos.has(a.fileId) && vistos.add(a.fileId));
   },
   /** resumo em texto de tudo o que o sistema apurou, para a IA redigir o parecer conclusivo (sem PDFs) */
