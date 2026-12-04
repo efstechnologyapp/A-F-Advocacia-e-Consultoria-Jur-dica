@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.52.0';
+const APP_VERSAO = '1.52.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.52.1', data: '03/12/2026', itens: ['Proteção dos dados grandes: registros longos (ex.: convenção lida, com 127 municípios) são gravados no servidor sem risco de a planilha interpretar pedaços como fórmula ou número; a leitura recupera os que já tinham sido afetados.', 'Rede de segurança: ao sincronizar, registro que o aparelho tem e o servidor não devolveu (e que ninguém excluiu) é mantido e reenviado; registros ilegíveis no servidor são avisados.'] },
   { numero: '1.52.0', data: '03/12/2026', itens: ['Auditoria mais rápida e certeira: triagem dos documentos antes da IA — vão o contrato, a planilha/pedido de repactuação mais recente e os aditivos/apostilamentos de prazo, valor e reajuste (mais recentes primeiro); ficam de fora dotação/empenho, troca de gestor/fiscal, garantia, edital/TR/ata, planilhas antigas e documentos de outro contrato (com aviso). O painel mostra quantos foram lidos e quantos ficaram de fora.', 'Releitura só da parte financeira quando o contrato já tem obrigações salvas (vigência, valores, reajustes, CCT, postos); IA com raciocínio limitado para responder antes do tempo do servidor; aviso de PDF muito grande (digitalizado com anexos).'] },
   { numero: '1.51.5', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita outra convenção vigente já vinculada a ele não é mais sugerido para uma segunda convenção que cubra a mesma função (ex.: motoristas citam a PE000080 e não são marcados na CCT de terceirização); fica desmarcado com o motivo, para conferir.'] },
   { numero: '1.51.4', data: '03/12/2026', itens: ['Abrangência da CCT: “Desenvolvimento Regional” no nome da secretaria não é mais tomado como unidade do interior (a regra da capital vale).'] },
@@ -402,10 +403,19 @@ const DB = {
   async pull() {
     if (!Session.remote) return;
     const d = await api('load');
+    const antes = {}; for (const c of COLLS) antes[c] = this.data[c] ? new Map(this.data[c]) : new Map(); // cópia local antes de trocar pelo servidor
     this.reset();
     for (const c of COLLS) for (const r of (d[c] || [])) this.data[c].set(r.id, r);
     // reaplica operações ainda não enviadas
     for (const op of this.outbox) this._applyLocal(op);
+    // rede de segurança: registro que este aparelho tem e o servidor não devolveu (e ninguém excluiu) é mantido e reenviado
+    if (d._removidos) {
+      const rem = new Set(d._removidos), pend = new Set(this.outbox.filter(o => o.op === 'remove').flatMap(o => o.ids.map(id => o.c + '|' + id))), volta = {};
+      for (const c of COLLS) for (const [id, r] of antes[c]) if (!this.data[c].has(id) && !rem.has(c + '|' + id) && !pend.has(c + '|' + id) && r && r.updatedAt) { this.data[c].set(id, r); (volta[c] = volta[c] || []).push(r); }
+      const n = Object.values(volta).reduce((t, l) => t + l.length, 0);
+      if (n) { for (const [c, l] of Object.entries(volta)) for (let i = 0; i < l.length; i += 50) this.outbox.push({ op: 'save', c, records: l.slice(i, i + 50) }); setTimeout(() => { UI.toast(`${n} registro(s) que o servidor não devolveu foram mantidos neste aparelho e reenviados.`, 'warn', 9000); this.flush(); }, 1500); }
+    }
+    if ((d._quebrados || []).length) setTimeout(() => UI.toast(`${d._quebrados.length} registro(s) não puderam ser lidos no servidor (${[...new Set(d._quebrados.map(q => q.c))].join(', ')}). Abra o app no outro aparelho para reenviá-los, ou fale com o suporte.`, 'bad', 12000), 2500);
     this.lastSync = new Date().toISOString();
     await this.persist();
   },
