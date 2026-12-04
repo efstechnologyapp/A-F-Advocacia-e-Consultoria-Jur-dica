@@ -27,7 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
-  { numero: '1.52.2', data: '03/12/2026', itens: ['Selo de sincronização: quando o app não consegue buscar os dados do servidor, fica vermelho (“Dados desatualizados”) até dar certo, com a hora da última atualização — toque para tentar de novo.', 'Backup diário automático dos dados (.zip) no Drive do app: ficam sempre a última e a penúltima cópia; as anteriores são apagadas em definitivo. Se a cópia nova vier com bem menos registros, nada é apagado e o app avisa.', 'Assistente da CCT — piso geral: em convenções de terceirização com piso geral da categoria, função não listada (digitador, maqueiro, zelador, lavanderia…) entra pelo piso geral, para conferir; categorias diferenciadas (motorista, vigilante, enfermagem…) não. Função listada vence o piso geral.', 'Assistente da CCT: contrato já vinculado a outra convenção vigente que cobre as mesmas funções (ex.: motoristas na PE000080) vem desmarcado, com o motivo; se esta acrescentar alguma função, continua sugerido. Nos motoristas com duas convenções possíveis, alerta da Súmula 374/TST para decisão do advogado.', 'Assistente da CCT: sem postos lidos, as funções escritas no objeto do contrato (“serviços de Maqueiro”, “categorias de Portaria, Motorista…”) são usadas; nomes como “Motorista categoria D” e “apoio administrativo” passam a casar com a função da CCT.', 'Assistente da CCT: lista em grupos (marcados · para conferir · já em outra convenção · fora), e botão para copiar os vínculos da convenção anterior da mesma base territorial (ex.: PE000113/2025 → PE000054/2026).', 'CCT de referência: contrato que cita a convenção do ano anterior e está vinculado à sucessora (mesma base territorial) passa a conferir.', 'Vigência: em contrato sem planilha de controle, quando a publicação (PNCP/diário) confirma a vigência, o cadastro passa a seguir essas datas (antes ficava a data lida do documento e a lista mostrava outro término).', 'CCTs: o quadro “citadas e ainda não juntadas” vem antes das convenções juntadas; termo aditivo de convenção (ex.: ES000026/2026) passa a contar como convenção.', 'Apostilamento/aditivo do contrato com “CCT” no nome (ex.: “3º TAP - CCT 2026”) deixa de ser tratado como convenção.', 'Leitura de arquivo no Drive: a mensagem de erro passa a dizer o motivo (arquivo apagado, sem acesso, conta do escritório desconectada).'] },
+  { numero: '1.52.2', data: '03/12/2026', itens: ['Selo de sincronização: quando o app não consegue buscar os dados do servidor, fica vermelho (“Dados desatualizados”) até dar certo, com a hora da última atualização — toque para tentar de novo.', 'Backup diário automático dos dados (.zip) no Drive do app: ficam sempre a última e a penúltima cópia; as anteriores são apagadas em definitivo. Se a cópia nova vier com bem menos registros, nada é apagado e o app avisa.', 'Assistente da CCT — piso geral: em convenções de terceirização com piso geral da categoria, função não listada (digitador, maqueiro, zelador, lavanderia…) entra pelo piso geral, para conferir; categorias diferenciadas (motorista, vigilante, enfermagem…) não. Função listada vence o piso geral.', 'Assistente da CCT: contrato já vinculado a outra convenção vigente que cobre as mesmas funções (ex.: motoristas na PE000080) vem desmarcado, com o motivo; se esta acrescentar alguma função, continua sugerido. Nos motoristas com duas convenções possíveis, alerta da Súmula 374/TST para decisão do advogado.', 'Assistente da CCT: sem postos lidos, as funções escritas no objeto do contrato (“serviços de Maqueiro”, “categorias de Portaria, Motorista…”) são usadas; nomes como “Motorista categoria D” e “apoio administrativo” passam a casar com a função da CCT.', 'Assistente da CCT: lista em grupos (marcados · para conferir · já em outra convenção · fora), e botão para copiar os vínculos da convenção anterior da mesma base territorial (ex.: PE000113/2025 → PE000054/2026).', 'CCT de referência: contrato que cita a convenção do ano anterior e está vinculado à sucessora (mesma base territorial) passa a conferir.', 'Vigência: em contrato sem planilha de controle, quando a publicação (PNCP/diário) confirma a vigência, o cadastro passa a seguir essas datas (antes ficava a data lida do documento e a lista mostrava outro término).', 'CCTs: o quadro “citadas e ainda não juntadas” vem antes das convenções juntadas; termo aditivo de convenção (ex.: ES000026/2026) passa a contar como convenção.', 'Apostilamento/aditivo do contrato com “CCT” no nome (ex.: “3º TAP - CCT 2026”) deixa de ser tratado como convenção.', 'Leitura de arquivo no Drive: a mensagem de erro passa a dizer o motivo (arquivo apagado, sem acesso, conta do escritório desconectada).', 'CCTs: novo quadro “Convenções já lidas em outras empresas que servem aqui” — “Juntar aqui” usa o mesmo PDF e a leitura pronta (sem nova leitura da IA) e abre o assistente.', 'CCTs: botão “copiar CNPJ e procurar no Mediador” para achar acordos coletivos próprios da empresa.', 'Conferência no PNCP: todo contrato da Lei 14.133 com o CNPJ do órgão é conferido em segundo plano (40 por vez, a cada 30 dias) — assinatura, vigência e termos aditivos publicados; na ficha, ✓ quando bate, vermelho quando diverge, e aviso de aditivo publicado sem o PDF juntado.', 'Assistente da CCT: motofrete e engenharia/arquitetura tratados como categorias diferenciadas; nome de função genérico (“Coordenador”, “Fiscal”) não casa mais sozinho com o objeto do contrato.'] },
   { numero: '1.52.1', data: '03/12/2026', itens: ['Proteção dos dados grandes: registros longos (ex.: convenção lida, com 127 municípios) são gravados no servidor sem risco de a planilha interpretar pedaços como fórmula ou número; a leitura recupera os que já tinham sido afetados.', 'Rede de segurança: ao sincronizar, registro que o aparelho tem e o servidor não devolveu (e que ninguém excluiu) é mantido e reenviado; registros ilegíveis no servidor são avisados.'] },
   { numero: '1.52.0', data: '03/12/2026', itens: ['Auditoria mais rápida e certeira: triagem dos documentos antes da IA — vão o contrato, a planilha/pedido de repactuação mais recente e os aditivos/apostilamentos de prazo, valor e reajuste (mais recentes primeiro); ficam de fora dotação/empenho, troca de gestor/fiscal, garantia, edital/TR/ata, planilhas antigas e documentos de outro contrato (com aviso). O painel mostra quantos foram lidos e quantos ficaram de fora.', 'Releitura só da parte financeira quando o contrato já tem obrigações salvas (vigência, valores, reajustes, CCT, postos); IA com raciocínio limitado para responder antes do tempo do servidor; aviso de PDF muito grande (digitalizado com anexos).'] },
   { numero: '1.51.5', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita outra convenção vigente já vinculada a ele não é mais sugerido para uma segunda convenção que cubra a mesma função (ex.: motoristas citam a PE000080 e não são marcados na CCT de terceirização); fica desmarcado com o motivo, para conferir.'] },
@@ -2628,7 +2628,7 @@ const Consult = {
     host.innerHTML = `${coll === 'indicadores' ? `<div class="notice soft">${icon('chart')}<div>Lance mês a mês a receita, custos, folha, tributos (INSS, FGTS, ISS, federais) e a movimentação de pessoal. Esses dados alimentam os gráficos do <b>Painel</b> e do relatório.</div></div>` : ''}
       ${gaps ? `<div class="notice warn">${icon('alert')}<div><b>${gaps} campo(s) “não identificado no contrato”</b> nesta aba — lacunas documentais que reduzem o índice de completude. Clique no registro para completar quando o documento for obtido.</div></div>` : ''}
       ${coll === 'documentos' ? CctSec.linkHtml(e) + DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}${coll === 'contratos' ? `<div id="pbWrap">${Publica.listaHtml(e)}</div>` : ''}<section class="card flush" id="dt"></section>`;
-    if (coll === 'contratos') { const w = $('#pbWrap', host); Publica.bind(w, e); Publica.auto(e, () => { if (w.isConnected) w.innerHTML = Publica.listaHtml(e); }).catch(() => {}); }
+    if (coll === 'contratos') { const w = $('#pbWrap', host); Publica.bind(w, e); Publica.auto(e, () => { if (w.isConnected) w.innerHTML = Publica.listaHtml(e); }).catch(() => {}).then(() => PncpConf.auto(e)).catch(() => {}); }
     if (coll === 'documentos') Consult.bindConferencia(host, e);
     $$('[data-dcom]', host).forEach(b => b.onclick = () => DocComum.definir(e, DB.get('documentos', b.dataset.dcom)));
     $$('[data-dgver]', host).forEach(b => b.onclick = () => DocGeral.ver(e, DB.get('documentos', b.dataset.dgver)));
@@ -2830,7 +2830,7 @@ const Consult = {
     const m = UI.modal({
       title: `${c.codigo} · ${c.unidade || c.grupo || ''}`, sub: esc(c.tomador || ''), wide: true,
       body: `<div class="kpis xs ac-kp">${AuditCons.vigKpi(c)}${AuditCons.reajKpi(c)}${(X => kpi('Valor mensal', X.v !== null ? fmtMoneyShort(X.v) : '—', X.v === null ? 'não identificado' : '').replace(/<\/div>\s*$/, AuditCons.fonteHtml(X) + '</div>'))(AuditCons.valor(c))}${(pa => kpi('Postos contratados', postos || pa || '—', custoPrev ? 'custo previsto ' + fmtMoneyShort(custoPrev) : !postos && pa ? 'segundo o contrato (IA)' : ''))((n => { const vm = num(c.valorMensal); return vm && n > vm / 800 ? 0 : n; })((c.auditoria?.postos || []).reduce((s, p) => s + (num(p.quantidade) || 0), 0)))}${kpi('Completude do cadastro', fmtPct(compl), filled + ' de ' + SCHEMAS.contratos.fields.length + ' campos', compl < .6 ? 'warn' : '')}</div>${AuditCons.barraHtml(c)}
-      ${Publica.fichaHtml(e, c)}${Consult.arquivosHtml(e, c, dc)}${(R => R.ok ? '' : `<div class="notice warn" style="margin-top:8px">${icon('alert')}<div><b>Convenção coletiva:</b> ${esc(R.txt)} ${R.cit && R.cit.length && R.sit === 'falta' ? CctSec.mteBtn(R.cit[0]) : ''} <a href="#/empresa/${e.id}/ccts" class="link small">ver a aba CCTs</a></div></div>`)(Controle.cctRef(c))}
+      ${Publica.fichaHtml(e, c)}${PncpConf.fichaHtml(e, c)}${Consult.arquivosHtml(e, c, dc)}${(R => R.ok ? '' : `<div class="notice warn" style="margin-top:8px">${icon('alert')}<div><b>Convenção coletiva:</b> ${esc(R.txt)} ${R.cit && R.cit.length && R.sit === 'falta' ? CctSec.mteBtn(R.cit[0]) : ''} <a href="#/empresa/${e.id}/ccts" class="link small">ver a aba CCTs</a></div></div>`)(Controle.cctRef(c))}
       ${Consult.controleHtml(c)}
       <div class="detail-grid">${SCHEMAS.contratos.fields.filter(f => !['codigo'].includes(f.k)).map(f => `<div class="${f.type === 'long' ? 'full' : ''}"><span class="lbl">${esc(f.label)}</span>${f.type === 'long' && c[f.k] && !isGap(c[f.k]) ? esc(c[f.k]) : UI.cell(f, c[f.k])}</div>`).join('')}</div>
       ${mini('Achados e plano de ação', 'achados', ac, ['codigo', 'area', 'achado', 'risco', 'status'])}
@@ -2846,7 +2846,7 @@ const Consult = {
       foot: `<button class="btn ghost danger-text" id="cDel">${icon('trash')} Excluir</button><span class="sp"></span><button class="btn ghost" id="svRel">${icon('printer')} Relatório do contrato</button><button class="btn ghost" id="cAch">${icon('alert')} Registrar achado</button><button class="btn primary" id="cEd">${icon('edit')} Editar contrato</button>`
     });
     AuditCons.bindCard(m, e, c, volta);
-    Publica.bind(m, e, volta);
+    Publica.bind(m, e, volta); PncpConf.bind(m, e, volta);
     $('#cEd', m).onclick = () => UI.editRecord('contratos', c, { ctx: { empresaId: e.id }, voltar: volta });
     $('#cJunt', m)?.addEventListener('click', () => { UI.closeModal(); Docs.open(e); });
     $$('[data-dcont]', m).forEach(b => b.onclick = () => Consult.conteudoDoc(e, c, DB.get('documentos', b.dataset.dcont)));
@@ -4240,7 +4240,7 @@ const Vinculos = {
 const DocComum = {
   /** documento de UM contrato que só cita a CCT no nome (apostilamento, aditivo, pedido de repactuação): não é comum */
   // apostilamento/aditivo DO CONTRATO (mesmo com "CCT" no nome, ex.: "3º TAP - CCT 2026.pdf") é documento do contrato, não convenção
-  soDoContrato: d => !(d.cctInfo && d.cctInfo.ehCCT !== false && d.cctInfo.numero) && !/(aditivo|termo)[^/]{0,30}(conven[cç][aã]o|acordo) coletiv/i.test(d.arquivo || '') && (/apostil|\btaps?\b|\btad\b|\d\s*[ºª°o]?\s*ta\b|aditivo ao contrato/i.test(d.arquivo || '') || !/conven[cç][aã]o coletiva|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b|controle de contratos/i.test(d.tipo || '') && /apostil|aditivo ao contrato|termo aditivo|contrato\s*n|solicita|pedido|requer|repactua|reequil|protocol|of[ií]cio|planilha de custos|an[aá]lise|parecer|nota t[eé]cnica|mem[oó]ria de c[aá]lculo|c[aá]lculo|impacto/i.test(d.arquivo || '')),
+  soDoContrato: d => !/(aditivo|termo)[^/]{0,30}(conven[cç][aã]o|acordo) coletiv/i.test(d.arquivo || '') && (/apostil|\btaps?\b|\btad\b|\d\s*[ºª°o]?\s*ta\b|aditivo ao contrato/i.test(d.arquivo || '') || !/conven[cç][aã]o coletiva|acordo coletivo|diss[ií]dio|ata de registro|\bedital\b|controle de contratos/i.test(d.tipo || '') && /apostil|aditivo ao contrato|termo aditivo|contrato\s*n|solicita|pedido|requer|repactua|reequil|protocol|of[ií]cio|planilha de custos|an[aá]lise|parecer|nota t[eé]cnica|mem[oó]ria de c[aá]lculo|c[aá]lculo|impacto/i.test(d.arquivo || '')),
   ehComum: d => (d.tabela || []).length > 1 || (!DocComum.soDoContrato(d) && /conven[cç][aã]o coletiva|\bcct\b|acordo coletivo|diss[ií]dio|ata de registro|\barp\b|\bedital\b|controle de contratos/i.test((d.tipo || '') + ' ' + (d.arquivo || ''))),
   vale(d, c) {
     const v = d.valePara;
@@ -4288,7 +4288,7 @@ const DocComum = {
   /** palavras que, sozinhas, não identificam a função */
   GENERICAS: /^(auxiliar|agente|tecnico|operador|encarregado|supervisor|coordenador|ajudante|oficial|inspetor|monitor|orientador|assistente|analista|piso|apoio|profissional|trabalhador|empregado|prestacao|servicos?)$/,
   /** funções de categoria diferenciada: costumam ter convenção própria — o piso geral da terceirização não as cobre sozinho */
-  DIFER: /\b(motorista|condutor|vigilan|seguranca patrimonial|enfermag|enfermeir|tecnico (de|em) seguranca|professor|docente|medic[oa]|psicolog|assistente social|advogad|contador|engenheir|farmaceut|nutricionist|jornalist|radiolog|fisioterap|odontolog|dentista|bombeiro civil|aeronaut|maritim)/,
+  DIFER: /\b(motorista|condutor|motociclist|motoboy|motofret|engenharia|arquitet|vigilan|seguranca patrimonial|enfermag|enfermeir|tecnico (de|em) seguranca|professor|docente|medic[oa]|psicolog|assistente social|advogad|contador|engenheir|farmaceut|nutricionist|jornalist|radiolog|fisioterap|odontolog|dentista|bombeiro civil|aeronaut|maritim)/,
   ehPisoGeral: f => /piso\s+(geral|da\s+categoria|normativo)|categoria\s*\(?geral|piso\s+salarial\s+(geral|da\s+categoria)/i.test(f && f.funcao || ''),
   /** piso geral da categoria: só em convenções amplas (terceirização / locação de mão de obra) com piso geral explícito */
   pisoGeral(info) {
@@ -4416,9 +4416,11 @@ const DocComum = {
     if (pelaObj.length && !PG) { /* funções do objeto fora desta CCT: ainda tenta pela atividade/categoria abaixo */ }
     else if (postos.length && !pelaObj.length) return P({ ok: false, motivo: `nenhuma função do contrato consta na CCT (${postos.slice(0, 2).join(', ')})`, cobertas, fora });
     // sem postos lidos: a função da CCT escrita no objeto do contrato ("serviços de motorista" → Motorista)
-    const fobj = fCCT.find(x => !DocComum.ehPisoGeral(x.f) && x.w.size && [...x.w].every(w => new RegExp('\\b' + w).test(obj)));
+    // motofrete/motociclistas: categoria diferenciada (SINDIMOTO) — só casa com convenção que fale de moto
+    if (/motofret|motociclist|motoboy|moto ?entreg/.test(obj) && !/motociclist|motoboy|motofret|mototax/.test(norm([info.categoria, info.sindicatoLaboral, JSON.stringify(info.atividades || '')].join(' ')))) return P({ ok: null, motivo: 'motofrete/motociclistas: categoria diferenciada, costuma ter convenção própria (ex.: SINDIMOTO); confira', cobertas, fora });
+    const fobj = fCCT.find(x => !DocComum.ehPisoGeral(x.f) && x.w.size && ![...x.w].every(w => DocComum.GENERICAS.test(w)) && [...x.w].every(w => new RegExp('\\b' + w + '(?:s|es|a|as|o|os|is)?\\b').test(obj)));
     if (fobj) return P({ ok: true, motivo: `objeto do contrato cita a função “${fobj.f.funcao}” da CCT${num(fobj.f.piso) ? ' (piso ' + fmtMoney(fobj.f.piso) + ')' : ''} — postos ainda não lidos`, cobertas, fora });
-    const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4 && !/^(terceiriz|servic|prestac|empresa|atividad|geral|gerais|outros|demais|forneci|contrat|locacao|mao|obra|publica|privad|municip|estadua|federa)/.test(w)); /* palavras genéricas (terceirização de serviços) não identificam a atividade */ return n.some(w => obj.includes(w.slice(0, 6))); });
+    const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4 && !/^(terceiriz|servic|prestac|empresa|atividad|geral|gerais|outros|demais|forneci|contrat|locacao|mao|obra|publica|privad|municip|estadua|federa|terceiriz)/.test(w)); /* palavras genéricas (terceirização de serviços) não identificam a atividade */ return n.some(w => obj.includes(w.slice(0, 6))); });
     if (atv) return P({ ok: true, motivo: `objeto do contrato é da atividade “${atv.atividade}” da CCT (postos ainda não lidos)`, cobertas, fora });
     if (objOk) return P({ ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora });
     if (pelaObj.length) return P({ ok: false, motivo: `as funções do objeto do contrato (${pelaObj.slice(0, 3).join(', ')}) não constam nesta CCT — postos ainda não lidos; confira`, cobertas, fora });
@@ -4728,6 +4730,9 @@ const CctSec = {
   MEDIADOR: 'http://www3.mte.gov.br/sistemas/mediador/ConsultarInstColetivo',
   /** copia o nº de registro e abre a consulta pública do Mediador (o filtro do Mediador é preenchido à mão) */
   mte(reg) { try { navigator.clipboard && reg && navigator.clipboard.writeText(reg); } catch (_) {} window.open(CctSec.MEDIADOR, '_blank', 'noopener'); if (reg) UI.toast(`${reg} copiado. No Mediador, cole no campo do nº de registro, baixe o PDF e junte pelo “Juntar convenção”.`, 'ok', 10000); },
+  /** acordos coletivos da própria empresa: copia o CNPJ e abre o Mediador (campo Participantes) */
+  mteCnpj(cnpj) { const f = fmtDoc(cnpj); try { navigator.clipboard && navigator.clipboard.writeText(f); } catch (_) {} window.open(CctSec.MEDIADOR, '_blank', 'noopener'); UI.toast(`CNPJ ${f} copiado. No Mediador, cole no campo de participantes (CNPJ), escolha o tipo “Acordo Coletivo” e a vigência; baixe o PDF e junte pelo “Juntar convenção”.`, 'ok', 12000); },
+  mteCnpjBtn: e => `<button type="button" class="btn ghost xs" onclick="CctSec.mteCnpj('${onlyDigits(e.cnpj || '')}')" title="Copia o CNPJ da empresa e abre a consulta pública do Ministério do Trabalho">${icon('link')} copiar CNPJ e procurar no Mediador</button>`,
   mteBtn: reg => `<button type="button" class="btn ghost xs" onclick="CctSec.mte('${String(reg || '').replace(/[^A-Z0-9/]/g, '')}')" title="Copia o nº e abre a consulta pública do Ministério do Trabalho">${icon('link')} ${reg ? 'copiar nº e abrir o Mediador' : 'Consultar no Mediador (MTE)'}</button>`,
   /** contratos sem a CCT vigente e aplicável */
   pend(e) { try { return empRecs('contratos', e.id).filter(c => !Controle.cctRef(c).ok).length; } catch (_) { return 0; } },
@@ -4791,20 +4796,48 @@ const CctSec = {
     const vistos = new Set(), malTipo = docs.filter(d => !CctSec.ehCCT(d) && CctSec.regs(d.arquivo).length && !DocComum.soDoContrato(d) && !vistos.has(norm(d.arquivo)) && vistos.add(norm(d.arquivo)));
     const nomeC = c => { const t = String(c.tomador || ''), org = t.includes(' – ') ? t.split(' – ').slice(1).join(' – ') : t, cid = (t.match(/^Munic[ií]pio de ([^/–]+)/) || [])[1]; return `${cid ? cid.trim() + ' · ' : ''}${(c.unidade || org).slice(0, 40)} ${c.numero || ''}`.trim(); };
     const faltam = Object.entries(cit).sort((a, b) => b[1].length - a[1].length || b[0].slice(-4).localeCompare(a[0].slice(-4)));
-    if (!L.length && !faltam.length && !malTipo.length) return '';
-    // primeiro as citadas e ainda não juntadas (o que falta fazer), depois as juntadas
+    const outrasL = CctSec.outras(e, temReg, cs);
+    if (!L.length && !faltam.length && !malTipo.length && !outrasL.length) return '';
+    const outras = CctSec.outrasHtml(outrasL);
+    // primeiro as citadas e ainda não juntadas (o que falta fazer), depois as já lidas em outras empresas, depois as juntadas
     return `${!semFaltam && (faltam.length || semReg.length) ? `<div class="cs-box falta"><h3>${icon('alert')} CCTs citadas nos contratos e ainda não juntadas ${faltam.length ? `<span class="cs-bd r">${faltam.length}</span>` : ''}</h3>
       <p class="cs-s">Registros que aparecem nos contratos e que nenhuma convenção juntada cobre. Em cada um, “copiar nº e abrir o Mediador” leva à consulta pública do Ministério do Trabalho; baixe o PDF e junte pelo botão “Juntar convenção”.</p>
       ${faltam.length ? `<div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro citado</th><th>Citada em</th><th>Contratos</th></tr></thead><tbody>${faltam.map(([r, l]) => `<tr><td><b class="t-bad">${esc(r)}</b><br>${CctSec.mteBtn(r)}</td><td>${l.length} contrato(s)</td><td class="small">${l.slice(0, 12).map(c => `<a href="#/empresa/${e.id}/contratos?k=${c.id}">${esc(c.codigo)}</a> ${esc(nomeC(c))}`).join(' · ')}${l.length > 12 ? ' …' : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${semReg.length ? `<p class="cs-s" style="margin-top:8px">+ ${semReg.length} contrato(s) citam a CCT sem o nº de registro (ex.: “${esc(String(semReg[0].cct || '').slice(0, 40))}”): conferir na proposta de cada um — ${semReg.slice(0, 10).map(c => esc(c.codigo)).join(', ')}${semReg.length > 10 ? '…' : ''}.</p>` : ''}</div>` : ''}
+      ${outras}
       <div class="cs-box"><h3>${icon('file')} Convenções coletivas (CCTs) ${nVig ? `<span class="cs-bd v">${nVig} vigente(s)</span>` : ''} ${nNl ? `<span class="cs-bd q">${nNl} não lida(s) — clique em “Definir vinculados”</span>` : ''} ${ven.length ? `<span class="cs-bd x">${ven.length} vencida(s)</span>` : ''}</h3>
-      <p class="cs-s">Convenções e acordos coletivos juntados. Vincule cada uma aos contratos em que vale: a auditoria usa a CCT vinculada.</p>
+      <p class="cs-s">Convenções e acordos coletivos juntados. Vincule cada uma aos contratos em que vale: a auditoria usa a CCT vinculada.</p>${e.cnpj ? `<p class="cs-s">Acordos coletivos <b>próprios da empresa</b> (assinados por ela com o sindicato): ${CctSec.mteCnpjBtn(e)}</p>` : ''}
       ${L.length ? `<div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro · categoria</th><th>Sindicatos</th><th>Vigência</th><th>Base territorial</th><th>Contratos</th><th></th></tr></thead><tbody>${vig.map(linha).join('')}
         ${ven.length ? `<tr class="cs-g"><td colspan="6"><button type="button" class="link small" data-cctven>▸ ${ven.length} vencida(s) — sem efeito na auditoria (histórico) — mostrar</button></td></tr>${ven.map(x => linha(x).replace('<tr class="mut">', '<tr class="mut" data-cctv hidden>')).join('')}` : ''}</tbody></table></div>` : '<p class="muted small">Nenhuma convenção juntada ainda.</p>'}
       ${malTipo.length ? `<p class="small t-warn" style="margin-top:8px">${icon('alert')} Parece convenção, mas foi juntado como “${esc(malTipo[0].tipo || 'documento')}”: ${malTipo.map(d => `<b>${esc(d.arquivo)}</b> <button type="button" class="link small" data-cctfix="${esc(d.id)}">marcar como convenção</button>`).join(' · ')}</p>` : ''}</div>`;
   },
+  /** convenções vigentes já lidas em OUTRAS empresas que servem a contratos desta (sem CCT válida) ou são citadas por eles */
+  outras(e, temReg, cs) {
+    const hoje = todayISO(), sigla = id => { const x = DB.get('empresas', id); return x ? x.sigla || x.fantasia || x.razao || '' : ''; };
+    const vig = cs.filter(c => !isISO(c.fim) || c.fim >= hoje), semCCT = vig.filter(c => !Controle.cctRef(c).ok);
+    const cit = c => CctSec.regs([c.cct, c.controle?.cctVigente, c.auditoria?.cct?.numero, c.sindicato].filter(Boolean).join(' '));
+    const por = {};
+    DB.where('documentos', d => d.empresaId !== e.id && d.cctInfo && d.cctInfo.ehCCT !== false && CctSec.ehCCT(d) && DocComum.fileId(d)).forEach(d => {
+      const r = CctSec.regs(d.cctInfo.numero || d.arquivo)[0]; if (!r || temReg.has(r)) return; const f = CctSec.fim(d.cctInfo); if (f && f < hoje) return;
+      if (!por[r] || (d.valePara && !por[r].valePara)) por[r] = d; });
+    return Object.entries(por).map(([r, d]) => { const serve = semCCT.filter(c => DocComum.cobre(d.cctInfo, c).ok === true), citam = vig.filter(c => cit(c).includes(r));
+      return { r, d, serve, citam, de: sigla(d.empresaId) }; }).filter(x => x.serve.length || x.citam.length).sort((a, b) => (b.citam.length - a.citam.length) || (b.serve.length - a.serve.length));
+  },
+  outrasHtml(L) {
+    if (!L.length) return '';
+    const amostra = l => l.slice(0, 8).map(c => esc(c.codigo)).join(', ') + (l.length > 8 ? '…' : '');
+    return `<div class="cs-box"><h3>${icon('sparkle')} Convenções já lidas em outras empresas que servem aqui <span class="cs-bd v">${L.length}</span></h3>
+      <p class="cs-s">O mesmo PDF do Mediador, já lido pela IA: “Juntar aqui” usa o arquivo e a leitura prontos (sem nova leitura) e abre o assistente para conferir os contratos.</p>
+      <div class="table-wrap"><table class="cs-t"><thead><tr><th>Registro · categoria</th><th>Lida em</th><th>Contratos daqui</th><th></th></tr></thead><tbody>${L.map(x => `<tr><td><b>${esc(x.r)}</b><small>${esc((x.d.cctInfo.categoria || '').slice(0, 140))}</small></td><td>${esc(x.de || 'outra empresa')}</td>
+        <td>${x.citam.length ? `<b>${x.citam.length}</b> citam esta CCT: ${amostra(x.citam)}<br>` : ''}${x.serve.length ? `<b>${x.serve.length}</b> sem CCT que ela cobre: ${amostra(x.serve)}` : ''}</td>
+        <td><button type="button" class="btn ghost sm" data-cctcopia="${esc(x.d.id)}">${icon('upload')} Juntar aqui</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  },
   bind(e, host) {
     $$('[data-cctver]', host).forEach(b => b.onclick = () => { const d = DB.get('documentos', b.dataset.cctver); if (d) DocComum.assistente(e, d, d.cctInfo ? 2 : undefined); });
+    $$('[data-cctcopia]', host).forEach(b => b.onclick = async () => { const src = DB.get('documentos', b.dataset.cctcopia); if (!src) return;
+      const { id, valePara, _copias, contrato, createdAt, createdBy, updatedAt, updatedBy, ...resto } = clone(src), de = DB.get('empresas', src.empresaId);
+      const nd = { ...resto, id: uid('dc'), empresaId: e.id, contrato: '', origem: 'Lida em ' + (de?.sigla || de?.razao || 'outra empresa'), createdAt: new Date().toISOString() };
+      await DB.save('documentos', nd); UI.toast('Convenção juntada com a leitura pronta — confira os contratos.'); DocComum.assistente(e, DB.get('documentos', nd.id) || nd, 2); });
     $$('[data-cctven]', host).forEach(b => b.onclick = () => { $$('[data-cctv]', host).forEach(t => t.hidden = !t.hidden); });
     $$('[data-cctfix]', host).forEach(b => b.onclick = async () => { const d = DB.get('documentos', b.dataset.cctfix); if (!d) return; const iguais = empRecs('documentos', e.id).filter(x => norm(x.arquivo) === norm(d.arquivo)); await DB.save('documentos', iguais.map(x => ({ ...x, tipo: 'Convenção coletiva de trabalho', contrato: '' }))); UI.toast('Marcado como convenção coletiva. Clique em “Definir vinculados” para a IA ler e sugerir os contratos.', 'ok', 8000); App.render(true); });
   }
@@ -5218,6 +5251,118 @@ const Publica = {
         UI.closeModal(); UI.toast('Publicação juntada.'); volta ? volta() : App.render();
       } catch (err) { UI.toast('Não consegui juntar: ' + err.message, 'bad', 7000); b.disabled = false; b.textContent = 'Juntar'; }
     };
+  }
+};
+/* =====================================================================
+   CONFERÊNCIA NO PNCP — todo contrato da Lei 14.133 com o CNPJ do órgão
+   • em segundo plano (até 40 por vez, cada contrato a cada 30 dias), procura o
+     contrato no PNCP e guarda o registro oficial: assinatura, vigência, valor
+     inicial e os termos aditivos publicados;
+   • a ficha compara com o cadastro: ✓ verde quando bate, vermelho quando diverge;
+   • termo aditivo publicado no PNCP e não juntado vira aviso (junte o PDF).
+   O PNCP é a fonte oficial, mas a prova continua sendo o documento juntado.
+   ===================================================================== */
+const PncpConf = {
+  API: 'https://pncp.gov.br/api/pncp/v1/orgaos/',
+  rodando: {},
+  estado: () => DB.get('config', 'pncpConf') || { id: 'pncpConf', chk: {} },
+  chk: c => (PncpConf.estado().chk || {})[c.id] || null,
+  /** contrato que pode estar no PNCP: CNPJ do órgão, assinado a partir de abr/2021 e não marcado só como Lei 8.666 */
+  elegivel(c) {
+    if (!Publica.cnpjOrgao(c) || /encerrad|rescindid|extint/i.test(c.status || '')) return false;
+    const ass = Publica.assinatura(c) || (isISO(c.vigTotalIni) ? c.vigTotalIni : isISO(c.inicio) ? c.inicio : '');
+    if (!ass || ass < '2021-04-01') return false;
+    const t = JSON.stringify([c.objeto, c.observacoes, c.auditoria?.identificacao, c.auditoria?.resumo]);
+    return !(/8\.?666/.test(t) && !/14\.?133/.test(t));
+  },
+  /** termos do contrato no PNCP (nº de controle "CNPJ-1-SEQ/ANO") */
+  async termos(controle) {
+    const m = String(controle || '').match(/^(\d{14})-\d-(\d+)\/(\d{4})$/); if (!m) return [];
+    const [, cnpj, seq, ano] = m, url = `${PncpConf.API}${cnpj}/contratos/${ano}/${+seq}/termos`;
+    let r;
+    try { r = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' }); }
+    catch (e) { if (!Session.remote) return []; const j = await apiT('pncpTermos', { cnpj, ano, seq: +seq }, 60000); return Array.isArray(j) ? j : j?.data || []; }
+    if (r.status === 204 || r.status === 404) return [];
+    if (!r.ok) throw new Error('o PNCP respondeu ' + r.status);
+    const j = await r.json(); return Array.isArray(j) ? j : j?.data || [];
+  },
+  /** procura e guarda o registro do PNCP no contrato; devolve { achou, motivo } */
+  async conferir(e, c) {
+    const base = { ...c };
+    if (!Publica.assinatura(base) && !isISO(base.inicio) && isISO(base.vigTotalIni)) base.inicio = base.vigTotalIni;
+    const r = await Publica.buscar(e, base);
+    if (!r.reg) return { achou: false, motivo: r.motivo || 'não está no PNCP' };
+    const x = r.reg, ctrl = x.numeroControlePNCP || '';
+    let tl = []; try { tl = await PncpConf.termos(ctrl); } catch (_) { }
+    const termos = tl.filter(t => !t.excluido).map(t => ({ tipo: t.tipoTermoContrato?.nome || t.tipoTermoContratoNome || 'Termo', numero: t.numeroTermoContrato || '', assinatura: Publica.iso(t.dataAssinatura), fim: Publica.iso(t.dataVigenciaFim), acrescido: num(t.valorAcrescido) || 0, global: num(t.valorGlobal) || 0, parcela: num(t.valorParcela) || 0, prazoDias: num(t.prazoAditadoDias) || 0, objeto: String(t.objetoTermoContrato || t.informacaoComplementar || '').slice(0, 300), vigencia: !!t.qualificacaoVigencia, valor: !!t.qualificacaoAcrescimoSupressao })).sort((a, b) => String(a.assinatura).localeCompare(String(b.assinatura)));
+    const pncp = { controle: ctrl, link: Publica.linkPncp(x), numero: x.numeroContratoEmpenho || '', assinatura: Publica.iso(x.dataAssinatura), inicio: Publica.iso(x.dataVigenciaInicio), fim: Publica.iso(x.dataVigenciaFim), publicado: Publica.iso(x.dataPublicacaoPncp), valorInicial: num(x.valorInicial) || 0, valorGlobal: num(x.valorGlobal) || 0, valorParcela: num(x.valorParcela) || 0, nParcelas: num(x.numeroParcelas) || 0, termos, em: new Date().toISOString() };
+    await DB.save('contratos', { ...DB.get('contratos', c.id), pncp });
+    return { achou: true };
+  },
+  /** fila em segundo plano: elegíveis vigentes sem conferência há 30 dias e não consultados hoje */
+  async auto(e, aoMudar) {
+    if (PncpConf.rodando[e.id] || Publica.rodando[e.id] || !navigator.onLine) return;
+    const hoje = todayISO(), velho = c => !c.pncp || Date.now() - new Date(c.pncp.em) > 30 * 864e5;
+    const fila = empRecs('contratos', e.id).filter(c => (!isISO(c.fim) || c.fim >= Publica.dia(hoje, -365)) && PncpConf.elegivel(c) && velho(c)).filter(c => { const k = PncpConf.chk(c); return !k || k.dia !== hoje && (!k.ate || k.ate <= hoje); }).slice(0, 40);
+    if (!fila.length) return;
+    PncpConf.rodando[e.id] = { tot: fila.length, i: 0, achou: 0 };
+    const st = PncpConf.estado(), chk = { ...(st.chk || {}) };
+    try {
+      for (const c of fila) {
+        PncpConf.rodando[e.id].i++;
+        let r; try { r = await PncpConf.conferir(e, c); } catch (err) { r = { achou: false, motivo: 'erro: ' + err.message, erro: 1 }; }
+        if (r.achou) PncpConf.rodando[e.id].achou++;
+        // não achado: tenta de novo em 7 dias (o órgão pode publicar depois); erro: amanhã
+        chk[c.id] = { dia: hoje, em: new Date().toISOString(), achou: r.achou, motivo: r.motivo || '', ...(r.achou || r.erro ? {} : { ate: Publica.dia(hoje, 7) }) };
+        await sleep(300);
+      }
+      await DB.save('config', { ...st, id: 'pncpConf', chk, ultima: new Date().toISOString() });
+    } finally { const R = PncpConf.rodando[e.id]; delete PncpConf.rodando[e.id]; if (R && R.achou) UI.toast(`PNCP: ${R.achou} contrato(s) conferido(s) com o registro oficial`, 'ok'); aoMudar && aoMudar(); }
+  },
+  /** término mais recente segundo o PNCP (contrato + termos de prazo) */
+  fimPncp(p) { return [p.fim, ...(p.termos || []).map(t => t.fim)].filter(isISO).sort().pop() || ''; },
+  /** comparação com o cadastro: [{ rot, pncp, cad, ok: true|false|null, nota }] */
+  comparar(c) {
+    const p = c.pncp; if (!p) return [];
+    const L = [], assC = Publica.assinatura(c), fP = PncpConf.fimPncp(p), V = AuditCons.vig(c);
+    if (p.assinatura) L.push({ rot: 'Assinatura', pncp: fmtDate(p.assinatura), cad: assC ? fmtDate(assC) : '—', ok: assC ? assC === p.assinatura : null, nota: assC ? '' : 'o cadastro não tem a data de assinatura: o PNCP informa' });
+    if (p.inicio) L.push({ rot: 'Início da vigência', pncp: fmtDate(p.inicio), cad: V.ini ? fmtDate(V.ini) : '—', ok: V.ini ? V.ini === p.inicio : null, nota: '' });
+    if (fP) { const ok = isISO(V.fim) ? V.fim === fP : null; L.push({ rot: 'Término (com aditivos publicados)', pncp: fmtDate(fP), cad: isISO(V.fim) ? fmtDate(V.fim) : '—', ok, nota: ok === false && V.fim < fP ? 'o PNCP registra prorrogação que não está no cadastro — junte o termo aditivo' : ok === false ? 'o cadastro vai além do que o PNCP registra — confira se o aditivo foi publicado' : '' }); }
+    if (p.valorParcela || p.valorInicial) L.push({ rot: 'Valor inicial', pncp: p.valorParcela && p.nParcelas > 1 ? `${fmtMoney(p.valorParcela)}/mês × ${p.nParcelas}` : fmtMoney(p.valorInicial || p.valorGlobal), cad: c.valorMensal ? fmtMoney(c.valorMensal) + '/mês' : '—', ok: null, nota: 'informativo: o PNCP guarda o valor da assinatura; repactuações por apostilamento não aparecem lá' });
+    return L;
+  },
+  /** termos publicados no PNCP × aditivos juntados */
+  termosFalta(c) {
+    const p = c.pncp; if (!p || !(p.termos || []).length) return [];
+    const docs = DocComum.doContrato(c).map(d => norm((d.tipo || '') + ' ' + (d.arquivo || '')));
+    return p.termos.filter(t => { const n = (String(t.numero).match(/\d+/) || [])[0]; return !docs.some(d => /aditivo|apostil/.test(d) && (!n || new RegExp('\\b0*' + n + '\\s*(º|°|o|ª)?\\s*(termo|ta|aditivo)|aditivo\\D{0,12}0*' + n + '\\b').test(d))); });
+  },
+  fichaHtml(e, c) {
+    if (!PncpConf.elegivel(c) && !c.pncp) return '';
+    const p = c.pncp, k = PncpConf.chk(c), R = PncpConf.rodando[e.id];
+    if (!p) return `<section class="cs-box pb-box"><div class="pb-hd"><h3>${icon('search')} Conferência no PNCP</h3><span class="pill">${k ? (k.achou ? 'conferido' : 'não encontrado') : 'na fila'}</span></div>
+      <p class="muted small" style="margin:2px 0 8px">${k && !k.achou ? `Consultado ${Publica.quando(k)}: ${esc(k.motivo || 'não encontrado')}.${k.ate ? ' Nova tentativa em ' + fmtDate(k.ate) + '.' : ''}` : 'Contrato da Lei 14.133: o app confere sozinho com o registro oficial do PNCP (assinatura, vigência e termos aditivos).'}</p>
+      <button type="button" class="btn ghost sm" data-pcnow="${c.id}" ${R ? 'disabled' : ''}>${icon('sync')} Consultar agora</button></section>`;
+    const L = PncpConf.comparar(c), falta = PncpConf.termosFalta(c), dv = L.filter(x => x.ok === false).length;
+    const lin = x => `<tr><td>${esc(x.rot)}</td><td><b>${esc(x.pncp)}</b></td><td>${esc(x.cad)}</td><td>${x.ok === true ? '<span class="t-ok">✓ confere</span>' : x.ok === false ? `<span class="t-bad">✗ diverge</span>` : '<span class="muted">—</span>'}${x.nota ? `<br><small class="${x.ok === false ? 't-bad' : 'muted'}">${esc(x.nota)}</small>` : ''}</td></tr>`;
+    const tl = t => `<li><b>${esc(t.tipo)}${t.numero ? ' nº ' + esc(t.numero) : ''}</b>${t.assinatura ? ' · assinado em ' + fmtDate(t.assinatura) : ''}${t.fim ? ' · vigência até ' + fmtDate(t.fim) : ''}${t.acrescido ? ' · ' + (t.acrescido > 0 ? '+' : '') + fmtMoney(t.acrescido) : ''}${falta.includes(t) ? ' <span class="pill warning">não juntado</span>' : ' <span class="t-ok">✓</span>'}${t.objeto ? `<br><small class="muted">${esc(t.objeto.slice(0, 160))}</small>` : ''}</li>`;
+    return `<section class="cs-box pb-box"><div class="pb-hd"><h3>${icon('search')} Conferência no PNCP</h3><span class="pill ${dv || falta.length ? 'warning' : 'good'}">${dv ? dv + ' divergência(s)' : falta.length ? falta.length + ' aditivo(s) a juntar' : 'confere'}</span></div>
+      <p class="muted small" style="margin:2px 0 8px">Registro oficial ${esc(p.controle)}${p.numero ? ' · contrato ' + esc(p.numero) : ''} · conferido em ${fmtDate(p.em.slice(0, 10))}. <a href="${esc(p.link)}" target="_blank" rel="noopener">Ver no PNCP</a> · <button type="button" class="link small" data-pcnow="${c.id}" ${R ? 'disabled' : ''}>consultar de novo</button></p>
+      <div class="table-wrap"><table class="cs-t"><thead><tr><th></th><th>PNCP</th><th>Cadastro</th><th></th></tr></thead><tbody>${L.map(lin).join('')}</tbody></table></div>
+      ${(p.termos || []).length ? `<p class="small" style="margin:8px 0 2px"><b>Termos publicados no PNCP (${p.termos.length})</b>${falta.length ? ` — <span class="t-bad">${falta.length} sem o PDF juntado: baixe no PNCP e junte</span>` : ''}</p><ul class="small" style="margin:0;padding-left:18px">${p.termos.map(tl).join('')}</ul>` : '<p class="small muted" style="margin:8px 0 0">Nenhum termo aditivo publicado no PNCP.</p>'}</section>`;
+  },
+  bind(host, e, volta) {
+    host.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-pcnow]'); if (!b) return;
+      ev.preventDefault(); ev.stopPropagation(); const c = DB.get('contratos', b.dataset.pcnow); if (!c) return;
+      b.disabled = true; b.innerHTML = '<span class="pb-spin"></span> consultando o PNCP…';
+      let r; try { r = await PncpConf.conferir(e, c); } catch (err) { r = { achou: false, motivo: 'erro: ' + err.message, erro: 1 }; }
+      const st = PncpConf.estado(), chk = { ...(st.chk || {}) }, hoje = todayISO();
+      chk[c.id] = { dia: hoje, em: new Date().toISOString(), achou: r.achou, motivo: r.motivo || '', ...(r.achou || r.erro ? {} : { ate: Publica.dia(hoje, 7) }) };
+      await DB.save('config', { ...st, id: 'pncpConf', chk });
+      UI.toast(r.achou ? 'Conferido com o registro do PNCP.' : 'PNCP: ' + (r.motivo || 'não encontrado'), r.achou ? 'ok' : 'warn');
+      volta ? volta() : App.render();
+    });
   }
 };
 /* =====================================================================
@@ -8532,8 +8677,16 @@ const AuditCons = {
   },
   /** vigência que depende de documento que não está no sistema: { doc, motivo, juntado } ou null */
   docPend(c) {
-    const P = AuditCons.docPend0(c);
-    return P && c.publicacao && /publica|extrato/i.test(P.doc) ? null : P;
+    let P = AuditCons.docPend0(c);
+    if (P && c.publicacao && /publica|extrato/i.test(P.doc)) return null;
+    // o PNCP ajuda a achar o documento que falta (a prova continua sendo o PDF juntado)
+    const p = c.pncp;
+    if (P && p) {
+      const fP = PncpConf.fimPncp(p), t = (p.termos || []).filter(x => x.fim && (!isISO(c.fim) || x.fim > c.fim)).pop();
+      if (/prorroga/i.test(P.doc) && t) P = { ...P, motivo: `${P.motivo} O PNCP registra o ${t.tipo}${t.numero ? ' nº ' + t.numero : ''} (vigência até ${fmtDate(t.fim)}): baixe o PDF no PNCP e junte.`, pncp: p.link };
+      else if (/assinatura/i.test(P.doc) && p.assinatura) P = { ...P, motivo: `${P.motivo} O PNCP informa a assinatura em ${fmtDate(p.assinatura)}${fP ? ' e vigência até ' + fmtDate(fP) : ''}.`, pncp: p.link };
+    }
+    return P;
   },
   docPend0(c) {
     if (/encerrad|rescindid|extint/i.test((c.status || '') + (c.grupo || ''))) return null;
