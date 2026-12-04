@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.51.0';
+const APP_VERSAO = '1.51.1';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.51.1', data: '03/12/2026', itens: ['Card de reajuste: nome do índice curto (IPCA, INPC, IGP-M…).'] },
   { numero: '1.51.0', data: '03/12/2026', itens: ['Reajuste por frente: o card da ficha mostra separadamente a repactuação pela CCT (mão de obra), o reajuste por índice (insumos) e o reequilíbrio (fato imprevisível), cada um com a situação (concedido, em dia, a pedir, a confirmar, renunciado…) e o próximo prazo. “Entenda →” abre o modal com fundamento, linha do tempo, dúvidas e ações (marcar como concedido/a pedir, registrar fato de reequilíbrio). A marcação do usuário prevalece.', 'Relatório: seção “Reajustes por contrato”. Painel: alertas de reajuste por índice a pedir, reajuste a confirmar e reequilíbrio a avaliar.'] },
   { numero: '1.50.11', data: '03/12/2026', itens: ['Reajuste: o próximo prazo conta do último reajuste concedido (inclusive quando o aditivo só diz o mês, ex.: “setembro/2026”); a IA passa a informar a data do último reajuste.', 'Card de reajuste: texto do último reajuste sem corte no meio; data-base formatada; a CCT vinculada aparece mesmo quando a IA não a considerou.', 'Referências da IA sem o prefixo “ARQUIVO n:”.'] },
   { numero: '1.50.10', data: '03/12/2026', itens: ['“Usar o valor do documento” atualiza também o valor anual.', 'Auditoria: aditivo que trouxe novos preços unitários maiores conta como reajuste/repactuação já concedido (“Já houve: Sim”), com o aditivo e a data.'] },
@@ -8533,7 +8534,7 @@ const AuditCons = {
     const impT = K && K.imp > 0 ? ` · +${fmtMoney(K.imp)}/mês` : '';
     const fraseC = { concedido: `${ultC ? 'em ' + fmtDate(ultC) : 'concedida'}${proxC ? ' · próxima data-base ' + fmtDate(proxC) : ''}`, 'a pedir': `pela ${reg || 'CCT'}${db ? ' (data-base ' + fmtDate(db) + ')' : ''}${impT}`, 'a confirmar': fc.duvida || `os documentos não mostram se a ${reg || 'CCT'} do ano foi aplicada`, 'em dia': proxC ? `próxima data-base ${fmtDate(proxC)}` : 'sem pendência', 'sem cct': 'juntar a convenção da categoria (aba CCTs)', pedido: 'repactuação já pedida — aguardar a resposta', renunciado: fc.detalhe || 'renunciada no aditivo', 'nao se aplica': 'contrato sem mão de obra exclusiva' }[sC] || '';
     /* reajuste por índice */
-    const fi = F.indice || {}, ind = ok(fi.indice) ? fi.indice : (R.indice ? String(R.indice).split(/[\/·;]/)[0].trim() : 'índice');
+    const fi = F.indice || {}, ind = (t => (String(t || '').match(/IPCA-E|IPCA|INPC|IGP-M|IGP-DI|INCC|IST|ICTI/i) || [])[0]?.toUpperCase() || (ok(t) ? String(t).split(/[\/·;,(]/)[0].trim().slice(0, 20) : ''))(ok(fi.indice) ? fi.indice : R.indice) || 'índice';
     const marco = iso(fi.marco) || iso(a.reajuste?.dataBase) || '', ultI = iso(D.indice?.data) || iso(fi.ultima) || (!a.frentes && R.ult ? R.ult : '');
     const baseI = ultI || marco || (isISO(V.ini) ? V.ini : ''), proxI = baseI ? AuditCons.addAno(baseI) : '';
     let sI = D.indice?.sit === 'concedido' ? 'concedido' : D.indice?.sit === 'a pedir' ? 'a pedir' : AuditCons.sitN(fi.situacao);
