@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.54.2';
+const APP_VERSAO = '1.54.5';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,9 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.54.5', data: '04/12/2026', itens: ['Ficha › Conferência no PNCP: “Evolução do valor” — assinatura e cada termo publicado com valor global, variação e o que o termo diz (percentual, data-base e fundamento: CCT, decreto ou índice).', 'Conferência: “Valor mensal atual” estimado pelos termos × cadastro; se o cadastro ainda tem o valor da assinatura, botão para atualizar (mensal e anual).', 'Card Reajuste/repactuação: “Já houve” e o próximo vêm do termo publicado no PNCP quando os documentos não dizem.', 'Repactuação a pedir: CCT vinculada com data-base mais nova que a última repactuação publicada no PNCP — aviso na ficha, nos destaques da empresa e no novo quadro “Evolução dos valores (PNCP)” da aba Contratos (original × atual por contrato e total).'] },
+  { numero: '1.54.4', data: '04/12/2026', itens: ['PNCP: termo aditivo/apostilamento publicado só com texto (sem PDF anexado) vira um PDF com o texto oficial e é juntado na ficha ("… (texto do PNCP).pdf", origem: PNCP) — vale para todos os contratos na próxima rotina.', 'CCT citada num termo publicado no PNCP (ex.: repactuação com fundamento na CE000025/2026) aparece em "CCTs citadas nos contratos e ainda não juntadas".'] },
+  { numero: '1.54.3', data: '04/12/2026', itens: ['CCT de todo o estado: quando o cadastro não diz o estado do contrato, vale o estado informado pelo PNCP (ex.: CNEN no RJ e FUNDAC na PB vão direto para "Fora" numa CCT do CE, em vez de "não identifiquei o estado").'] },
   { numero: '1.54.2', data: '04/12/2026', itens: ['PNCP: casamento contrato × registro também pelo município/campus (ex.: Campus Canindé não casa mais com Sobral) e pelo mesmo início de vigência. Se um casamento anterior estava errado, o nº e o início que vieram dele são corrigidos.'] },
   { numero: '1.54.1', data: '04/12/2026', itens: ['Aba Contratos: enquanto a rotina do PNCP roda, uma linha discreta mostra a etapa — procurando os contratos, conferindo (3 de 10), baixando PDFs, lendo o edital (IA).', 'Guia de CCT: o estado do contrato também vem do PNCP (ex.: FUNDAC em João Pessoa/PB).'] },
   { numero: '1.54.0', data: '04/12/2026', itens: ['CCT pelo edital: nos contratos sem CCT que vieram de licitação publicada no PNCP, o app baixa o edital (abre o .zip), a IA lê o termo de referência e a planilha de custos e diz qual convenção foi usada nos preços — uma leitura por licitação. O nº achado preenche o campo Convenção coletiva (se vazio) e a convenção aparece em “CCTs citadas e ainda não juntadas”, com o botão do Mediador.', 'Aba CCTs: os contratos sem o nº da CCT aparecem agrupados por estado e atividade, com os caminhos para achar a convenção — edital no PNCP, auditoria do contrato juntado e “pesquisar no Mediador” (copia UF, categoria e tipo).'] },
@@ -2636,8 +2639,8 @@ const Consult = {
     const gaps = rows.reduce((s, r) => s + sc.fields.filter(f => isGap(r[f.k])).length, 0);
     host.innerHTML = `${coll === 'indicadores' ? `<div class="notice soft">${icon('chart')}<div>Lance mês a mês a receita, custos, folha, tributos (INSS, FGTS, ISS, federais) e a movimentação de pessoal. Esses dados alimentam os gráficos do <b>Painel</b> e do relatório.</div></div>` : ''}
       ${gaps ? `<div class="notice warn">${icon('alert')}<div><b>${gaps} campo(s) “não identificado no contrato”</b> nesta aba — lacunas documentais que reduzem o índice de completude. Clique no registro para completar quando o documento for obtido.</div></div>` : ''}
-      ${coll === 'documentos' ? CctSec.linkHtml(e) + DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}${coll === 'contratos' ? `<div id="pbWrap">${Publica.listaHtml(e)}</div><div id="pcWrap">${PncpConf.progressoHtml(e)}${PncpConf.orfaosHtml(e)}</div>` : ''}<section class="card flush" id="dt"></section>`;
-    if (coll === 'contratos') { const w = $('#pbWrap', host); Publica.bind(w, e); Publica.auto(e, () => { if (w.isConnected) w.innerHTML = Publica.listaHtml(e); }).catch(() => {}).then(() => PncpConf.auto(e, () => { const o = $('#pcWrap', host); if (o && o.isConnected) o.innerHTML = PncpConf.progressoHtml(e) + PncpConf.orfaosHtml(e); })).catch(() => {}); }
+      ${coll === 'documentos' ? CctSec.linkHtml(e) + DocComum.avisoHtml(e) + Consult.conferenciaHtml(e) : ''}${coll === 'contratos' ? `<div id="pbWrap">${Publica.listaHtml(e)}</div><div id="pcWrap">${PncpConf.progressoHtml(e)}${PncpConf.valoresHtml(e)}${PncpConf.orfaosHtml(e)}</div>` : ''}<section class="card flush" id="dt"></section>`;
+    if (coll === 'contratos') { const w = $('#pbWrap', host); Publica.bind(w, e); Publica.auto(e, () => { if (w.isConnected) w.innerHTML = Publica.listaHtml(e); }).catch(() => {}).then(() => PncpConf.auto(e, () => { const o = $('#pcWrap', host); if (o && o.isConnected) o.innerHTML = PncpConf.progressoHtml(e) + PncpConf.valoresHtml(e) + PncpConf.orfaosHtml(e); })).catch(() => {}); }
     if (coll === 'documentos') Consult.bindConferencia(host, e);
     $$('[data-dcom]', host).forEach(b => b.onclick = () => DocComum.definir(e, DB.get('documentos', b.dataset.dcom)));
     $$('[data-dgver]', host).forEach(b => b.onclick = () => DocGeral.ver(e, DB.get('documentos', b.dataset.dgver)));
@@ -2940,6 +2943,8 @@ const Consult = {
       if (ip.length) out.push(comLista(`${ip.length} contrato(s) com reajuste por índice (insumos) com prazo aberto — pedir antes da próxima prorrogação, sob pena de preclusão.`, ip.map(x => item(x.c) + ' · ' + x.X.ind.frase)));
       if (cf.length) out.push(comLista(`${cf.length} contrato(s) com reajuste a confirmar (o aditivo mudou o preço sem dizer se foi pela CCT ou pelo índice) — veja “Entenda” no card de reajuste.`, cf.map(x => item(x.c) + ' · ' + (x.X.cct.s === 'a confirmar' ? x.X.cct.frase : x.X.ind.frase))));
       if (re.length) out.push(comLista(`${re.length} contrato(s) com fato de reequilíbrio econômico-financeiro a avaliar.`, re.map(x => item(x.c) + ' · ' + x.X.ree.frase))); }
+    { const ap = S.cs.map(c => ({ c, A: PncpConf.aPedir(c) })).filter(x => x.A);
+      if (ap.length) out.push(comLista(`${ap.length} contrato(s) sem repactuação publicada no PNCP pela CCT vinculada — pedir a repactuação.`, ap.map(x => item(x.c) + ` · ${x.A.reg} (data-base ${fmtDate(x.A.db)})${x.A.ult ? ' · última publicada: data-base ' + fmtDate(x.A.ult) : ' · nenhuma publicada'}`))); }
     { const ap = S.cct.filter(x => x.K.pedida !== 'sim' && x.K.imp > 0);
       if (ap.length) out.push(comLista(`${ap.length} contrato(s) com repactuação pela nova convenção coletiva ainda não pedida: impacto estimado de ${fmtMoney(ap.reduce((s, x) => s + x.K.imp, 0))}/mês.`, ap.map(x => item(x.c) + ` · +${fmtMoney(x.K.imp)}/mês`))); }
     out.push(...Controle.insights(S.cs, item, comLista));
@@ -4329,7 +4334,9 @@ const DocComum = {
   ufContrato(c) {
     const txt = x => [x.tomador, x.unidade, x.grupo, x.auditoria?.identificacao?.orgao].join(' ');
     const u = DocComum.ufDe(txt(c)); if (u) return u;
-    const g = tomadorBase(c), gu = g.match(/^Munic[ií]pio de .+\/([A-Z]{2})$/); if (gu) return gu[1]; if (!/^Munic[ií]pio de /.test(g)) return '';
+    const g = tomadorBase(c), gu = g.match(/^Munic[ií]pio de .+\/([A-Z]{2})$/); if (gu) return gu[1];
+    const pu = (String(c.pncp?.cidade || '').split('/')[1] || '').toUpperCase(); if (DocComum.UFS[pu]) return pu; // estado informado pelo PNCP
+    if (!/^Munic[ií]pio de /.test(g)) return '';
     const cont = {}; DB.where('contratos', x => x.id !== c.id && tomadorBase(x) === g).forEach(x => { const k = DocComum.ufDe(txt(x)); if (k) cont[k] = (cont[k] || 0) + 1; });
     return Object.entries(cont).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   },
@@ -4822,7 +4829,7 @@ const CctSec = {
     const vig = L.filter(x => !x.venc), ven = L.filter(x => x.venc), nVig = vig.filter(x => x.lida).length, nNl = vig.filter(x => !x.lida).length;
     // citadas nos contratos e não juntadas
     const temReg = new Set(L.map(x => x.r).filter(Boolean)), cit = {}, semReg = [];
-    cs.forEach(c => { const t = [c.cct, c.controle?.cctVigente, c.auditoria?.cct?.numero, c.sindicato].filter(Boolean).join(' '); const rs = [...new Set(CctSec.regs(t))]; if (rs.length) rs.forEach(r => { if (!temReg.has(r)) (cit[r] = cit[r] || []).push(c); }); else if (t.trim() && !L.some(x => x.vinc && DocComum.vale(x.d, c))) semReg.push(c); });
+    cs.forEach(c => { const t = [c.cct, c.controle?.cctVigente, c.auditoria?.cct?.numero, c.sindicato, ...(c.pncp?.termos || []).flatMap(x => String(x.texto || '').match(/\b[A-Z]{2}\d{6}\/20\d{2}\b/g) || [])].filter(Boolean).join(' '); /* inclui a CCT citada em termo publicado no PNCP (ex.: repactuação) */ const rs = [...new Set(CctSec.regs(t))]; if (rs.length) rs.forEach(r => { if (!temReg.has(r)) (cit[r] = cit[r] || []).push(c); }); else if (t.trim() && !L.some(x => x.vinc && DocComum.vale(x.d, c))) semReg.push(c); });
     const vistos = new Set(), malTipo = docs.filter(d => !CctSec.ehCCT(d) && CctSec.regs(d.arquivo).length && !DocComum.soDoContrato(d) && !vistos.has(norm(d.arquivo)) && vistos.add(norm(d.arquivo)));
     const nomeC = c => { const t = String(c.tomador || ''), org = t.includes(' – ') ? t.split(' – ').slice(1).join(' – ') : t, cid = (t.match(/^Munic[ií]pio de ([^/–]+)/) || [])[1]; return `${cid ? cid.trim() + ' · ' : ''}${(c.unidade || org).slice(0, 40)} ${c.numero || ''}`.trim(); };
     const faltam = Object.entries(cit).sort((a, b) => b[1].length - a[1].length || b[0].slice(-4).localeCompare(a[0].slice(-4)));
@@ -5338,11 +5345,11 @@ const PncpConf = {
     { const k0 = PncpConf.ctrl(ctrlN); if (k0) try { det = await PncpConf.get(`/api/pncp/v1/orgaos/${k0.cnpj}/contratos/${k0.ano}/${k0.seq}`); } catch (_) { } }
     if (det) x = { ...det, ...x, dataVigenciaInicio: det.dataVigenciaInicio || x.data_inicio_vigencia, valorParcela: det.valorParcela, numeroParcelas: det.numeroParcelas, valorInicial: det.valorInicial };
     const cpK = PncpConf.ctrl(String(det?.numeroControlePncpCompra || '').replace(/-1-/, '-2-')), lkC = cpK ? `https://pncp.gov.br/app/editais/${cpK.cnpj}/${cpK.ano}/${cpK.seq}` : '';
-    const termos = (tl || []).filter(t => !t.excluido).map(t => ({ seq: t.sequencialTermoContrato || null, tipo: t.tipoTermoContrato?.nome || t.tipoTermoContratoNome || 'Termo', numero: t.numeroTermoContrato || '', assinatura: iso(t.dataAssinatura), fim: iso(t.dataVigenciaFim), acrescido: num(t.valorAcrescido) || 0, global: num(t.valorGlobal) || 0, objeto: String(t.objetoTermoContrato || t.informacaoComplementar || '').slice(0, 300) })).sort((a, b) => String(a.assinatura).localeCompare(String(b.assinatura)));
+    const termos = (tl || []).filter(t => !t.excluido).map(t => ({ seq: t.sequencialTermoContrato || null, tipo: t.tipoTermoContrato?.nome || t.tipoTermoContratoNome || 'Termo', numero: t.numeroTermoContrato || '', assinatura: iso(t.dataAssinatura), fim: iso(t.dataVigenciaFim), acrescido: num(t.valorAcrescido) || 0, global: num(t.valorGlobal) || 0, objeto: String(t.objetoTermoContrato || t.informacaoComplementar || '').slice(0, 300), inicio: iso(t.dataVigenciaInicio), texto: String(t.objetoTermoContrato || t.informativoObservacao || t.informacaoComplementar || '').slice(0, 8000) })).sort((a, b) => String(a.assinatura).localeCompare(String(b.assinatura)));
     const k = PncpConf.ctrl(ctrlN);
     return { controle: ctrlN, link: k ? `https://pncp.gov.br/app/contratos/${k.cnpj}/${k.ano}/${k.seq}` : 'https://pncp.gov.br/app/contratos', cnpjOrgao: k?.cnpj || onlyDigits(x.orgao_cnpj || ''), orgao: x.orgao_nome || x.orgaoEntidade?.razaoSocial || '',
       numero: String(x.numeroContratoEmpenho || x.title || '').replace(/^(contrato|empenho)\s*n[ºo°]?\s*/i, ''), assinatura: iso(x.dataAssinatura || x.data_assinatura), inicio: iso(x.dataVigenciaInicio || x.data_inicio_vigencia), fim: iso(x.dataVigenciaFim || x.data_fim_vigencia), publicado: iso(x.dataPublicacaoPncp || x.data_publicacao_pncp),
-      valorGlobal: num(x.valorGlobal ?? x.valor_global) || 0, valorParcela: num(x.valorParcela) || 0, nParcelas: num(x.numeroParcelas) || 0, termos,
+      valorGlobal: num(x.valorGlobal ?? x.valor_global) || 0, valorInicial: num(x.valorInicial) || 0, valorParcela: num(x.valorParcela) || 0, nParcelas: num(x.numeroParcelas) || 0, termos,
       arquivos: (arqs || []).map(a => ({ seq: a.sequencialDocumento, titulo: a.titulo || '', tipo: a.tipoDocumentoNome || '', url: a.url || a.uri })),
       processo: det?.processo || '', unidade: det?.unidadeOrgao?.nomeUnidade || '', cidade: [det?.unidadeOrgao?.municipioNome, det?.unidadeOrgao?.ufSigla].filter(Boolean).join('/'), objeto: String(det?.objetoContrato || '').slice(0, 600),
       compra: det?.numeroControlePncpCompra || '', compraLink: lkC, ata: det?.numeroControlePncpAta || '', adesao: !!det?.frutoAdesao, tipoContrato: det?.tipoContrato?.nome || '', esfera: det?.orgaoEntidade?.esferaId || '', em: new Date().toISOString() };
@@ -5425,6 +5432,30 @@ const PncpConf = {
     const up = await apiT('pncpBaixar', { url: a.url, nome, empresaKey: e.id, empresa: e.fantasia || e.razao }, 240000);
     await DB.save('documentos', { id: uid('dc'), empresaId: e.id, contrato: c.codigo, tomador: c.tomador || '', tipo, numero: numero || '', arquivo: nome, link: up.url || '', origem: 'PNCP', pncpUrl: a.url, legibilidade: 'Não lido', limitacao: '', createdAt: new Date().toISOString() });
   },
+  /** termo publicado no PNCP sem PDF anexado: gera um PDF com o texto oficial e junta na ficha */
+  async juntarTexto(e, c, p, t, tipo) {
+    const L = [[`${tipo} nº ${t.numero}`, 14], [`Contrato ${p.numero || c.numero || ''} · ${p.orgao || c.tomador || ''}`, 10], [`Assinatura: ${fmtDate(t.assinatura) || '—'}   Vigência: ${fmtDate(t.inicio) || '—'} a ${fmtDate(t.fim) || '—'}${t.global ? '   Valor global: ' + fmtMoney(t.global) : ''}`, 10], ['', 10], [t.texto, 10], ['', 10],
+      [`Texto oficial publicado no PNCP (o órgão não anexou PDF a este termo). Registro ${p.controle} — ${p.link}. Gerado pelo app em ${fmtDate(todayISO())}.`, 8]];
+    const nome = `${c.codigo} - ${tipo} ${t.numero} (texto do PNCP).pdf`.replace(/[\\/:*?"<>|]/g, '-');
+    const up = await apiT('juntar', { nome, mime: 'application/pdf', base64: btoa(PncpConf.pdf(L)), empresaKey: e.id, empresa: e.fantasia || e.razao }, 240000);
+    await DB.save('documentos', { id: uid('dc'), empresaId: e.id, contrato: c.codigo, tomador: c.tomador || '', tipo, numero: t.numero || '', arquivo: nome, link: up.url || '', origem: 'PNCP', pncpUrl: p.link, legibilidade: 'Não lido', limitacao: '', createdAt: new Date().toISOString() });
+  },
+  /** PDF de texto simples (A4, Helvetica, acentos WinAnsi): L = [[texto, tamanho], ...]; devolve a string binária */
+  pdf(L) {
+    const lat = x => String(x).replace(/[–—]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\r/g, '').replace(/[^\n\x20-\xff]/g, '?');
+    const pg = [[]]; let y = 790;
+    const larg = (l, fs) => [...l].reduce((n, ch) => n + (/[A-ZÀ-ÞMW]/.test(ch) ? 0.68 : /[ il.,;:'|!()\/-]/.test(ch) ? 0.3 : 0.55), 0) * fs; // largura aproximada da Helvetica
+    L.forEach(([t, fs]) => { lat(t).split('\n').forEach(par => { const w = par.split(' '); let ln = '';
+      const put = l => { if (y < 50) { pg.push([]); y = 790; } pg[pg.length - 1].push(`BT /F1 ${fs} Tf 50 ${y} Td (${l.replace(/[\\()]/g, m => '\\' + m)}) Tj ET`); y -= fs * 1.4; };
+      if (!par.trim()) { y -= fs * 0.8; return; }
+      w.forEach(x => { if (larg((ln + ' ' + x).trim(), fs) > 495) { put(ln.trim()); ln = x; } else ln += ' ' + x; }); if (ln.trim()) put(ln.trim()); }); });
+    const obj = [], kids = pg.map((_, i) => `${4 + i * 2} 0 R`).join(' ');
+    obj.push('<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids}] /Count ${pg.length} >>`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    pg.forEach((ops, i) => { const st = ops.join('\n'); obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); });
+    let out = '%PDF-1.4\n', off = []; obj.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const x = out.length; out += `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${obj.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+    return out;
+  },
   /** baixa o que falta de um contrato: o contrato (se não há) e os termos publicados sem PDF; devolve quantos */
   async completarDocs(e, c) {
     const p = (DB.get('contratos', c.id) || c).pncp; if (!p || !Session.remote) return 0; let n = 0;
@@ -5432,7 +5463,9 @@ const PncpConf = {
     for (const t of PncpConf.termosFalta(DB.get('contratos', c.id) || c)) {
       if (!t.seq) continue; let l = []; try { l = await PncpConf.arquivos(p.controle, t.seq); } catch (_) { }
       const a = PncpConf.escolher(l.map(x => ({ seq: x.sequencialDocumento, titulo: x.titulo || '', tipo: x.tipoDocumentoNome || '', url: x.url || x.uri })), /termo|aditivo/i);
-      if (a) { await PncpConf.baixar(e, c, a, /apostil/i.test(t.tipo) ? 'Termo de apostilamento' : 'Termo aditivo', t.numero); n++; }
+      const tipo = /apostil/i.test(t.tipo) ? 'Termo de apostilamento' : 'Termo aditivo';
+      if (a) { await PncpConf.baixar(e, c, a, tipo, t.numero); n++; }
+      else if (t.texto && t.texto.length > 40) { await PncpConf.juntarTexto(e, c, p, t, tipo); n++; } // termo publicado só com texto: vira PDF
     }
     return n;
   },
@@ -5447,7 +5480,7 @@ const PncpConf = {
       et('procurando os contratos da empresa no PNCP');
       const L = await PncpConf.doFornecedor(e); if (!L.length) return;
       const cs = empRecs('contratos', e.id), M = PncpConf.casar(cs, L), R = PncpConf.rodando[e.id]; R.tot = M.size;
-      const velho = c => !c.pncp || !('processo' in c.pncp) || Date.now() - new Date(c.pncp.em) > 30 * 864e5 || (c.pncp.controle !== (M.get(c.id).numero_controle_pncp || ''));
+      const velho = c => !c.pncp || !('processo' in c.pncp) || (c.pncp.termos || []).some(t => !('texto' in t)) || Date.now() - new Date(c.pncp.em) > 30 * 864e5 || (c.pncp.controle !== (M.get(c.id).numero_controle_pncp || ''));
       for (const c of cs.filter(c => M.has(c.id))) {
         R.i++; et(`conferindo os contratos com o registro oficial (${R.i} de ${R.tot})`);
         try { if (velho(c)) {
@@ -5510,8 +5543,73 @@ const PncpConf = {
     cmp('Assinatura', p.assinatura, assC, () => 'Confira a data da assinatura no contrato juntado.');
     cmp('Início da vigência', p.inicio, V.ini, () => 'Confira no contrato a cláusula de vigência (início na assinatura, na publicação ou em data fixa) e corrija o que estiver errado.');
     cmp('Término (com aditivos publicados)', fP, isISO(V.fim) ? V.fim : '', (pv, cv) => pv > cv ? ((p.termos || []).some(t => t.fim === pv) ? 'O PNCP registra um termo aditivo que prorrogou o prazo — junte o termo e atualize o término.' : 'O prazo publicado é maior que o do cadastro — confira o prazo no contrato.') : 'O cadastro vai além do que o PNCP registra — se houve prorrogação, confira se o aditivo foi publicado.');
-    if (p.valorParcela || p.valorInicial) L.push({ rot: 'Valor inicial', pncp: p.valorParcela && p.nParcelas > 1 ? `${fmtMoney(p.valorParcela)}/mês × ${p.nParcelas}` : fmtMoney(p.valorInicial || p.valorGlobal), cad: c.valorMensal ? fmtMoney(c.valorMensal) + '/mês' : '—', ok: null, nota: 'informativo: o PNCP guarda o valor da assinatura; repactuações por apostilamento não aparecem lá' });
+    const E = PncpConf.evolucao(c), Mv = E && E.mensal(c);
+    if (Mv) L.push(Mv);
+    else if (p.valorParcela || p.valorInicial) L.push({ rot: 'Valor inicial', pncp: p.valorParcela && p.nParcelas > 1 ? `${fmtMoney(p.valorParcela)}/mês × ${p.nParcelas}` : fmtMoney(p.valorInicial || p.valorGlobal), cad: c.valorMensal ? fmtMoney(c.valorMensal) + '/mês' : '—', ok: null, nota: 'informativo: o PNCP guarda o valor da assinatura; repactuações por apostilamento não aparecem lá' });
     return L;
+  },
+  /* ---------- evolução do valor: termos publicados no PNCP ---------- */
+  MES: { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 },
+  /** lê o texto do termo: tipo e itens {pct, base, fund} (ex.: 7,6359% · data-base 01/01/2026 · CCT CE000025/2026) */
+  ler(t) {
+    const n = String(t.texto || t.objeto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const tipo = /repactua/.test(n) ? 'repactuação' : /reajust/.test(n) ? 'reajuste' : /reequilibr|revisao de preco/.test(n) ? 'reequilíbrio' : /acrescimo|supress/.test(n) ? 'acréscimo/supressão' : /prorrog/.test(n) ? 'prorrogação' : '';
+    const ps = [...n.matchAll(/(\d{1,3}(?:,\d{1,6})?)\s*%/g)].filter(m => /repactua|reajust|percentual|indice|variacao|acrescimo|supress/.test(n.slice(Math.max(0, m.index - 160), m.index)));
+    const itens = ps.map((m, i) => { const sg = n.slice(m.index, i + 1 < ps.length ? ps[i + 1].index : n.length), pct = +m[1].replace(',', '.') / 100;
+      let base = ''; const d1 = sg.match(/data[- ]?base[^;%]{0,60}?(\d{1,2})\s*[ºo°]?\s*de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})/), d2 = sg.match(/data[- ]?base[^;%]{0,40}?(\d{2})\/(\d{2})\/(\d{4})/), d3 = sg.match(/data[- ]?base[^;%]{0,40}?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*(?:\/|de)\s*(\d{4})/);
+      if (d1) base = `${d1[3]}-${String(PncpConf.MES[d1[2]]).padStart(2, '0')}-${d1[1].padStart(2, '0')}`; else if (d2) base = `${d2[3]}-${d2[2]}-${d2[1]}`; else if (d3) base = `${d3[2]}-${String(PncpConf.MES[d3[1]]).padStart(2, '0')}-01`;
+      const cct = (sg.match(/\b([a-z]{2})(\d{6})\/(20\d{2})\b/) || [])[0], dec = sg.match(/decreto[^0-9]{0,15}([\d.]+\/\d{2,4})/), ind = (sg.match(/ipca-e|ipca|inpc|igp-m|igp-di|incc|\bist\b|icti/) || [])[0];
+      const fund = cct ? 'CCT ' + cct.toUpperCase() : dec ? 'Decreto nº ' + dec[1] : ind ? ind.toUpperCase() : '';
+      return { pct, base: isISO(base) ? base : '', fund }; }).filter(x => x.pct > 0 && x.pct < 1);
+    return { tipo, itens };
+  },
+  /** linha do tempo do valor: assinatura + termos; última repactuação (CCT) e último reajuste (índice) */
+  evolucao(c) {
+    const p = c.pncp; if (!p) return null;
+    const ini = p.valorInicial || p.valorGlobal || 0, rows = [{ data: p.assinatura, ev: 'Assinatura', global: ini, var: null, itens: [], tipo: '' }];
+    let prev = ini, fator = 1, prorr = false;
+    (p.termos || []).slice().sort((a, b) => String(a.assinatura).localeCompare(String(b.assinatura))).forEach(t => {
+      const L = PncpConf.ler(t), g = t.global || 0; if (t.fim && p.fim && t.fim > p.fim) prorr = true;
+      if (!L.itens.length && (!g || Math.abs(g - prev) < 1)) return; // termo sem efeito no valor
+      if (/repactua|reajust/.test(L.tipo)) L.itens.forEach(x => fator *= 1 + x.pct);
+      rows.push({ data: t.assinatura, ev: `${t.tipo}${t.numero ? ' nº ' + t.numero : ''}`, global: g || prev, var: g && prev ? g / prev - 1 : null, itens: L.itens, tipo: L.tipo }); if (g) prev = g; });
+    const ultRep = rows.filter(r => r.tipo === 'repactuação').flatMap(r => r.itens.filter(x => /^CCT/.test(x.fund) || !x.fund).map(x => x.base || r.data)).filter(isISO).sort().pop() || '';
+    const ultIdx = rows.filter(r => r.tipo === 'reajuste').flatMap(r => r.itens.map(x => x.base || r.data)).filter(isISO).sort().pop() || '';
+    const fatorV = fator !== 1 ? fator : !prorr && ini && prev !== ini ? prev / ini : 1;
+    return { rows, ini, atual: prev, var: ini ? prev / ini - 1 : null, ultRep, ultIdx, fator: fatorV, ultimo: rows.length > 1 ? rows[rows.length - 1] : null,
+      /** linha da conferência: valor mensal atual estimado × cadastro */
+      mensal(c) { const m = num(c.valorMensal); if (rows.length < 2 || fatorV === 1) return null; const u = rows[rows.length - 1], r2 = v => Math.round(v * 100) / 100;
+        const pc = `+${fmtPct(fatorV - 1)}`, quando = `${u.tipo || 'termo'} de ${fmtDate(u.data)}`;
+        if (!m) return { rot: 'Valor mensal atual', pncp: `valor global ${fmtMoney(prev)}`, cad: '—', ok: null, nota: `o cadastro não tem o valor mensal; o valor global passou de ${fmtMoney(ini)} para ${fmtMoney(prev)} (${pc})` };
+        const est = r2(m * fatorV), mes = isISO(p.inicio) && isISO(p.fim) ? Math.round(PncpConf._dias(p.inicio, p.fim) / 30.44) : 0, om = p.valorParcela && p.nParcelas > 1 ? p.valorParcela : mes ? ini / mes : 0;
+        if (Math.abs(m - est) / est < 0.005) return { rot: 'Valor mensal atual', pncp: `≈ ${fmtMoney(est)}/mês`, cad: fmtMoney(m) + '/mês', ok: true, nota: `já atualizado pela ${quando} (${pc})` };
+        if (om && Math.abs(m - om) / om < 0.02) // o cadastro tem o valor da assinatura
+          return { rot: 'Valor mensal atual', pncp: `≈ ${fmtMoney(est)}/mês`, cad: fmtMoney(m) + '/mês', ok: false, nota: `o cadastro está com o valor da assinatura, anterior à ${quando} (${pc} pelos termos publicados)`, novo: est };
+        return { rot: 'Valor mensal atual', pncp: `≈ ${fmtMoney(est)}/mês`, cad: fmtMoney(m) + '/mês', ok: null, nota: `o valor do cadastro não bate com o da assinatura nem com o atualizado (${pc} pelos termos publicados) — confira` };} };
+  },
+  /** repactuação pela CCT vinculada ainda não publicada no PNCP: { db, reg, ult } ou null */
+  aPedir(c) {
+    const E = PncpConf.evolucao(c); if (!E) return null; const R = Controle.cctRef(c), d = R.d; if (!d || !R.ok) return null;
+    const db = Publica.iso(d.cctInfo?.dataBase), hoje = todayISO(); if (!isISO(db) || db > hoje) return null;
+    const inicioC = c.pncp.assinatura || c.pncp.inicio; if (isISO(inicioC) && inicioC >= db) return null; // proposta já feita com a CCT nova
+    if (E.ultRep && E.ultRep >= db) return null;
+    return { db, reg: CctSec.regs(d.cctInfo.numero || d.arquivo)[0] || d.cctInfo.numero || 'CCT', ult: E.ultRep };
+  },
+  evolHtml(c) {
+    const E = PncpConf.evolucao(c); if (!E) return ''; const A = PncpConf.aPedir(c); if (E.rows.length < 2 && !A) return '';
+    const it = r => r.itens.map(x => `${String(+(x.pct * 100).toFixed(4)).replace('.', ',')}%${x.base ? ' · data-base ' + fmtDate(x.base) : ''}${x.fund ? ' · ' + x.fund : ''}`).join('; ');
+    return `<p class="small" style="margin:8px 0 2px"><b>Evolução do valor</b> <span class="muted">(valor global no PNCP)</span>${E.var ? ` — <b>${E.var > 0 ? '+' : ''}${fmtPct(E.var)}</b> desde a assinatura` : ''}</p>
+      ${E.rows.length > 1 ? `<div class="table-wrap"><table class="cs-t pc-t"><tbody>${E.rows.map(r => `<tr><td class="nw">${fmtDate(r.data) || '—'}</td><td>${esc(r.ev)}${r.tipo ? ` <small class="muted">${esc(r.tipo)}</small>` : ''}${r.itens.length ? `<br><small class="muted">${esc(it(r))}</small>` : ''}</td><td class="r nw"><b>${fmtMoney(r.global)}</b></td><td class="r nw">${r.var !== null ? `<small>${r.var > 0 ? '+' : ''}${fmtPct(r.var)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${A ? `<p class="small t-bad" style="margin:4px 0 0">⚠ Repactuação a pedir: a ${esc(A.reg)} tem data-base ${fmtDate(A.db)} e ${A.ult ? `a última repactuação publicada no PNCP é da data-base ${fmtDate(A.ult)}` : 'não há repactuação publicada no PNCP'}.</p>` : ''}`;
+  },
+  /** quadro da empresa: valor original × atual e repactuações a pedir */
+  valoresHtml(e) {
+    const L = empRecs('contratos', e.id).filter(c => c.pncp && (!isISO(c.fim) || c.fim >= todayISO())).map(c => ({ c, E: PncpConf.evolucao(c), A: PncpConf.aPedir(c) })).filter(x => x.E && x.E.ini);
+    if (!L.length) return ''; const ini = L.reduce((s, x) => s + x.E.ini, 0), at = L.reduce((s, x) => s + x.E.atual, 0), ap = L.filter(x => x.A), mud = L.filter(x => x.E.rows.length > 1);
+    const ult = x => { const u = x.E.ultimo; return u ? `${esc(u.tipo || u.ev)} em ${fmtDate(u.data)}` : '<span class="muted">sem termos com valor</span>'; };
+    return `<details class="cs-box pb-box"><summary class="pb-hd" style="cursor:pointer"><h3>${icon('chart')} Evolução dos valores (PNCP) ${ap.length ? `<span class="cs-bd r">${ap.length} a pedir</span>` : ''}</h3></summary>
+      <p class="muted small" style="margin:4px 0 8px">${L.length} contrato(s) vigente(s) conferido(s) no PNCP · valor global original ${fmtMoney(ini)} → atual ${fmtMoney(at)} (${at >= ini ? '+' : ''}${fmtPct(ini ? at / ini - 1 : 0)}) · ${mud.length} com reajuste, repactuação ou acréscimo publicado.${ap.length ? ` <b class="t-bad">${ap.length} com repactuação pela CCT vinculada ainda não publicada.</b>` : ''}</p>
+      <div class="table-wrap"><table class="cs-t"><thead><tr><th>Contrato</th><th class="r">Original</th><th class="r">Atual</th><th class="r">Variação</th><th>Último termo com valor</th><th>Repactuação</th></tr></thead><tbody>${L.sort((a, b) => !!b.A - !!a.A || String(a.c.codigo).localeCompare(String(b.c.codigo), 'pt-BR', { numeric: true })).map(x => `<tr><td><b>${esc(x.c.codigo)}</b><small>${esc(String(x.c.unidade || x.c.tomador || '').slice(0, 50))}</small></td><td class="r nw">${fmtMoney(x.E.ini)}</td><td class="r nw"><b>${fmtMoney(x.E.atual)}</b></td><td class="r nw">${x.E.var ? (x.E.var > 0 ? '+' : '') + fmtPct(x.E.var) : '—'}</td><td>${ult(x)}</td><td>${x.A ? `<span class="t-bad">a pedir — ${esc(x.A.reg)} (data-base ${fmtDate(x.A.db)})</span>` : x.E.ultRep ? `<span class="t-ok">data-base ${fmtDate(x.E.ultRep)}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div></details>`;
   },
   /** termos publicados no PNCP × aditivos juntados */
   termosFalta(c) {
@@ -5526,15 +5624,20 @@ const PncpConf = {
       <p class="muted small" style="margin:2px 0 8px">${k && !k.achou ? `Consultado ${Publica.quando(k)}: ${esc(k.motivo || 'não encontrado')}.${k.ate ? ' Nova tentativa em ' + fmtDate(k.ate) + '.' : ''}` : 'Contrato da Lei 14.133: o app confere sozinho com o registro oficial do PNCP (assinatura, vigência e termos aditivos).'}</p>
       <button type="button" class="btn ghost sm" data-pcnow="${c.id}" ${R ? 'disabled' : ''}>${icon('sync')} Consultar agora</button></section>`;
     const L = PncpConf.comparar(c), falta = PncpConf.termosFalta(c), dv = L.filter(x => x.ok === false).length;
-    const lin = x => `<tr><td>${esc(x.rot)}</td><td><b>${esc(x.pncp)}</b></td><td>${esc(x.cad)}</td><td>${x.ok === true ? '<span class="t-ok">✓ confere</span>' : x.ok === false ? `<span class="t-bad">✗ diverge</span>` : ''}${x.nota ? `${x.ok === null ? '' : '<br>'}<small class="${x.ok === false ? 't-bad' : 'muted'}">${esc(x.nota)}</small>` : ''}</td></tr>`;
+    const lin = x => `<tr><td>${esc(x.rot)}</td><td><b>${esc(x.pncp)}</b></td><td>${esc(x.cad)}</td><td>${x.ok === true ? '<span class="t-ok">✓ confere</span>' : x.ok === false ? `<span class="t-bad">✗ diverge</span>` : ''}${x.nota ? `${x.ok === null ? '' : '<br>'}<small class="${x.ok === false ? 't-bad' : 'muted'}">${esc(x.nota)}</small>` : ''}${x.novo ? ` <button type="button" class="link small" data-pcval="${c.id}" data-v="${x.novo}">atualizar o cadastro para ${esc(fmtMoney(x.novo))}/mês</button>` : ''}</td></tr>`;
     const tl = t => `<li><b>${esc(t.tipo)}${t.numero ? ' nº ' + esc(t.numero) : ''}</b>${t.assinatura ? ' · assinado em ' + fmtDate(t.assinatura) : ''}${t.fim ? ' · vigência até ' + fmtDate(t.fim) : ''}${t.acrescido ? ' · ' + (t.acrescido > 0 ? '+' : '') + fmtMoney(t.acrescido) : ''}${falta.includes(t) ? ' <span class="pill warning">não juntado</span>' : ' <span class="t-ok">✓</span>'}${t.objeto ? `<br><small class="muted">${esc(t.objeto.slice(0, 160))}</small>` : ''}</li>`;
     return `<section class="cs-box pb-box"><div class="pb-hd"><h3>${icon('search')} Conferência no PNCP</h3><span class="pill ${dv || falta.length ? 'warning' : 'good'}">${dv ? dv + ' divergência(s)' : falta.length ? falta.length + ' aditivo(s) a juntar' : 'confere'}</span></div>
       <p class="muted small" style="margin:2px 0 8px">Registro oficial ${esc(p.controle)}${p.numero ? ' · contrato ' + esc(p.numero) : ''} · conferido em ${fmtDate(p.em.slice(0, 10))}. <a href="${esc(p.link)}" target="_blank" rel="noopener">Ver no PNCP</a> · <button type="button" class="link small" data-pcnow="${c.id}" ${R ? 'disabled' : ''}>consultar de novo</button></p>
       <div class="table-wrap"><table class="cs-t pc-t"><thead><tr><th></th><th>PNCP</th><th>Cadastro</th><th></th></tr></thead><tbody>${L.map(lin).join('')}</tbody></table></div>
+      ${PncpConf.evolHtml(c)}
       ${(p.termos || []).length ? `<p class="small" style="margin:8px 0 2px"><b>Termos publicados no PNCP (${p.termos.length})</b>${falta.length ? ` — <span class="t-bad">${falta.length} sem o PDF juntado: baixe no PNCP e junte</span>` : ''}</p><ul class="small" style="margin:0;padding-left:18px">${p.termos.map(tl).join('')}</ul>` : ''}</section>`;
   },
   bind(host, e, volta) {
     host.addEventListener('click', async ev => {
+      const bv = ev.target.closest('[data-pcval]');
+      if (bv) { ev.preventDefault(); ev.stopPropagation(); const c = DB.get('contratos', bv.dataset.pcval), v = +bv.dataset.v; if (!c || !v) return;
+        await DB.save('contratos', { ...c, valorMensal: v, ...(num(c.valorAnual) ? { valorAnual: Math.round(v * 12 * 100) / 100 } : {}) });
+        UI.toast(`Valor mensal atualizado para ${fmtMoney(v)} (valor anual: ${fmtMoney(v * 12)}).`, 'ok'); volta ? volta() : App.render(); return; }
       const b = ev.target.closest('[data-pcnow]'); if (!b) return;
       ev.preventDefault(); ev.stopPropagation(); const c = DB.get('contratos', b.dataset.pcnow); if (!c) return;
       b.disabled = true; b.innerHTML = '<span class="pb-spin"></span> consultando o PNCP…';
@@ -8966,7 +9069,20 @@ const AuditCons = {
     let prox = isISO(R.proximo) ? R.proximo : null;
     if (!prox && preve === 'Sim') { const base = ult || (isISO(V.ini) ? V.ini : null); if (base) { const d = new Date(base + 'T12:00:00'); d.setFullYear(d.getFullYear() + 1); prox = d.toISOString().slice(0, 10); } }
     const out = { preve, houve, ult, detalhe: hx.map(x => x.detalhe).filter(ok).join('; '), quando: ult ? fmtDate(ult) : hx.map(x => x.detalhe).filter(ok).join('; '), prox, indice: ok(R.indice) ? R.indice : '', dataBase: ok(R.dataBase) ? (isISO(R.dataBase) ? fmtDate(R.dataBase) : R.dataBase) : '', ref: xs.map(x => x.ref).filter(Boolean)[0] || '', base: ult ? 'último reajuste' : 'início do contrato' };
-    return AuditCons.reajPlanilha(c, out);
+    return AuditCons.reajPncp(c, AuditCons.reajPlanilha(c, out));
+  },
+  /** completa o card com o último termo de reajuste/repactuação publicado no PNCP (texto oficial do termo) */
+  reajPncp(c, out) {
+    const E = typeof PncpConf !== 'undefined' ? PncpConf.evolucao(c) : null; if (!E) return out;
+    const r = E.rows.filter(x => /repactua|reajust/.test(x.tipo)).pop(); if (!r) return out;
+    const it = r.itens.map(x => `${x.fund || 'sem fundamento'} +${String(+(x.pct * 100).toFixed(4)).replace('.', ',')}%${x.base ? ' (data-base ' + fmtDate(x.base) + ')' : ''}`).join('; ');
+    const base = r.itens.map(x => x.base).filter(isISO).sort()[0] || r.data; // data-base mais antiga do termo (a da CCT)
+    if (out.preve !== 'Sim') { out.preve = 'Sim'; out.fonte = 'PNCP'; }
+    if (out.houve !== 'Sim' || !out.ult || (isISO(base) && base > out.ult)) {
+      out.houve = 'Sim'; out.quando = out.detalhe = `${r.tipo} — ${r.ev}, ${fmtDate(r.data)}${it ? ': ' + it : ''}`; out.nota = 'fonte: termo publicado no PNCP';
+      if (isISO(base)) { out.ult = base; out.base = 'último reajuste'; out.prox = AuditCons.addAno(base); }
+      if (!out.dataBase && isISO(base)) out.dataBase = fmtDate(base); }
+    return out;
   },
   /** completa o card com a planilha de controle (repactuação por CCT/ano) quando a IA não identificou */
   reajPlanilha(c, out) {
@@ -9007,7 +9123,8 @@ const AuditCons = {
     const ref = Controle.cctRef(c), K = AuditCons.cct(c), fc = F.cct || {};
     const reg = ref.d ? (CctSec.regs(ref.d.cctInfo?.numero || ref.d.arquivo)[0] || ref.d.cctInfo?.numero || 'CCT') : (ok(a.cct?.numero) ? a.cct.numero : '');
     const db = iso(ref.d?.cctInfo?.dataBase) || iso(fc.dataBase) || iso(a.cct?.dataBase) || '';
-    const ultC = iso(D.cct?.data) || iso(fc.ultima) || '';
+    const Ep = typeof PncpConf !== 'undefined' ? PncpConf.evolucao(c) : null;
+    const ultC = [iso(D.cct?.data) || iso(fc.ultima) || '', Ep?.ultRep || ''].filter(isISO).sort().pop() || ''; // inclui a repactuação publicada no PNCP
     const maoObra = (a.postos || []).length || DB.where('maoDeObra', m => m.empresaId === c.empresaId && m.contrato === c.codigo).length || /mao de obra|terceiriz|posto|motorista|limpeza|recep|portaria|vigil/.test(norm([c.objeto, a.identificacao?.objeto].join(' ')));
     let sC = D.cct?.sit === 'incluida' ? 'concedido' : D.cct?.sit === 'a pedir' ? 'a pedir' : AuditCons.sitN(fc.situacao);
     // “renunciado” com preço novo concedido no mesmo aditivo: a renúncia é só das parcelas passadas (aparece à parte)
@@ -9019,7 +9136,7 @@ const AuditCons = {
     const fraseC = { concedido: `${ultC ? 'em ' + fmtDate(ultC) : 'concedida'}${proxC ? ' · próxima data-base ' + fmtDate(proxC) : ''}`, 'a pedir': `pela ${reg || 'CCT'}${db ? ' (data-base ' + fmtDate(db) + ')' : ''}${impT}`, 'a confirmar': fc.duvida || `os documentos não mostram se a ${reg || 'CCT'} do ano foi aplicada`, 'em dia': proxC ? `próxima data-base ${fmtDate(proxC)}` : 'sem pendência', 'sem cct': 'juntar a convenção da categoria (aba CCTs)', pedido: 'repactuação já pedida — aguardar a resposta', renunciado: 'renúncia no aditivo' + (m => m ? ' (' + m[0] + ')' : '')(String(F.renuncia || '').match(/cl[áa]usula [^,;)]+|cl\. ?[^,;)]+/i)), 'nao se aplica': 'contrato sem mão de obra exclusiva' }[sC] || '';
     /* reajuste por índice */
     const fi = F.indice || {}, ind = (t => (String(t || '').match(/IPCA-E|IPCA|INPC|IGP-M|IGP-DI|INCC|IST|ICTI/i) || [])[0]?.toUpperCase() || (ok(t) ? String(t).split(/[\/·;,(]/)[0].trim().slice(0, 20) : ''))(ok(fi.indice) ? fi.indice : R.indice) || 'índice';
-    const marco = iso(fi.marco) || iso(a.reajuste?.dataBase) || '', ultI = iso(D.indice?.data) || iso(fi.ultima) || (!a.frentes && R.ult ? R.ult : '');
+    const marco = iso(fi.marco) || iso(a.reajuste?.dataBase) || '', ultI = [iso(D.indice?.data) || iso(fi.ultima) || (!a.frentes && R.ult && R.fonte !== 'PNCP' ? R.ult : ''), Ep?.ultIdx || ''].filter(isISO).sort().pop() || '';
     const baseI = ultI || marco || (isISO(V.ini) ? V.ini : ''), proxI = baseI ? AuditCons.addAno(baseI) : '';
     let sI = D.indice?.sit === 'concedido' ? 'concedido' : D.indice?.sit === 'a pedir' ? 'a pedir' : AuditCons.sitN(fi.situacao);
     if (!D.indice && sI === 'renunciado' && ultI) sI = fi.duvida ? 'a confirmar' : 'concedido';
