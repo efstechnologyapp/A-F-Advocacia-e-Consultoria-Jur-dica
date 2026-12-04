@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.11';
+const APP_VERSAO = '1.51.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.51.0', data: '03/12/2026', itens: ['Reajuste por frente: o card da ficha mostra separadamente a repactuação pela CCT (mão de obra), o reajuste por índice (insumos) e o reequilíbrio (fato imprevisível), cada um com a situação (concedido, em dia, a pedir, a confirmar, renunciado…) e o próximo prazo. “Entenda →” abre o modal com fundamento, linha do tempo, dúvidas e ações (marcar como concedido/a pedir, registrar fato de reequilíbrio). A marcação do usuário prevalece.', 'Relatório: seção “Reajustes por contrato”. Painel: alertas de reajuste por índice a pedir, reajuste a confirmar e reequilíbrio a avaliar.'] },
   { numero: '1.50.11', data: '03/12/2026', itens: ['Reajuste: o próximo prazo conta do último reajuste concedido (inclusive quando o aditivo só diz o mês, ex.: “setembro/2026”); a IA passa a informar a data do último reajuste.', 'Card de reajuste: texto do último reajuste sem corte no meio; data-base formatada; a CCT vinculada aparece mesmo quando a IA não a considerou.', 'Referências da IA sem o prefixo “ARQUIVO n:”.'] },
   { numero: '1.50.10', data: '03/12/2026', itens: ['“Usar o valor do documento” atualiza também o valor anual.', 'Auditoria: aditivo que trouxe novos preços unitários maiores conta como reajuste/repactuação já concedido (“Já houve: Sim”), com o aditivo e a data.'] },
   { numero: '1.50.9', data: '03/12/2026', itens: ['Auditoria: valor mensal vigente = o do último aditivo que alterou preços (ex.: prorrogação com nova tabela); quando o mensal lido difere pouco do anual ÷ 12, vale o anual ÷ 12.', 'Contratos cobrados por diária/hora/unidade não têm postos: a IA deixa de lançar a quantidade de diárias como postos.'] },
@@ -2904,6 +2905,11 @@ const Consult = {
       if (sc.length) out.push(comLista(`${sc.length} contrato(s) sem o termo de contrato juntado — vigência, valores e sindicato vêm só da planilha${sc.some(c => !isISO(c.fim) && !contratoAtivo(c)) ? '; os sem vigência informada não entram na contagem de vigentes' : ''}.`, sc.map(c => item(c) + ' · falta: termo de contrato' + (isISO(c.fim) ? '' : ' · vigência não informada')))); }
     { const rf = S.cs.map(c => ({ c, R: Controle.cctRef(c) })).filter(x => !x.R.ok);
       if (rf.length) out.push(comLista(`${rf.length} contrato(s) sem a CCT vigente e aplicável juntada (tempo, base territorial ou categoria) — a repactuação e os pisos desses contratos ficam sem convenção de referência. Veja “CCTs citadas e não juntadas” na aba Documentos.`, rf.map(x => item(x.c) + ' · ' + x.R.txt))); }
+    { const FR = S.cs.filter(c => c.auditoria && !c.auditoria.manual).map(c => ({ c, X: AuditCons.frentes(c) }));
+      const ip = FR.filter(x => x.X.ind.s === 'a pedir'), cf = FR.filter(x => x.X.cct.s === 'a confirmar' || x.X.ind.s === 'a confirmar'), re = FR.filter(x => x.X.ree.s === 'a avaliar');
+      if (ip.length) out.push(comLista(`${ip.length} contrato(s) com reajuste por índice (insumos) com prazo aberto — pedir antes da próxima prorrogação, sob pena de preclusão.`, ip.map(x => item(x.c) + ' · ' + x.X.ind.frase)));
+      if (cf.length) out.push(comLista(`${cf.length} contrato(s) com reajuste a confirmar (o aditivo mudou o preço sem dizer se foi pela CCT ou pelo índice) — veja “Entenda” no card de reajuste.`, cf.map(x => item(x.c) + ' · ' + (x.X.cct.s === 'a confirmar' ? x.X.cct.frase : x.X.ind.frase))));
+      if (re.length) out.push(comLista(`${re.length} contrato(s) com fato de reequilíbrio econômico-financeiro a avaliar.`, re.map(x => item(x.c) + ' · ' + x.X.ree.frase))); }
     { const ap = S.cct.filter(x => x.K.pedida !== 'sim' && x.K.imp > 0);
       if (ap.length) out.push(comLista(`${ap.length} contrato(s) com repactuação pela nova convenção coletiva ainda não pedida: impacto estimado de ${fmtMoney(ap.reduce((s, x) => s + x.K.imp, 0))}/mês.`, ap.map(x => item(x.c) + ` · +${fmtMoney(x.K.imp)}/mês`))); }
     out.push(...Controle.insights(S.cs, item, comLista));
@@ -8507,7 +8513,77 @@ const AuditCons = {
       <span class="ac-dias">${d === null ? (P ? 'término depende de documento' : 'término não identificado') : d < 0 ? `vencido há ${-d} dias` : `${d} dias restantes`}</span>${P ? `<small class="ac-pend">${icon('alert')} <span>${P.juntado ? `<b>${esc(P.doc)}</b> já juntado — clique em “Analisar de novo”` : `Pendente de juntada: <b>${esc(P.doc)}</b>`}</span></small>` : ''}${V.prorr && !/identific/i.test(V.prorr) ? `<small>Prorrogável: <b>${esc(V.prorr)}</b></small>` : ''}${V.marco?.k ? `<small class="muted">Início: a partir da ${esc(V.marco.rot)}${V.marco.ref ? ' (' + esc(V.marco.ref) + ')' : ''}</small>` : ''}${AuditCons.fonteHtml(V)}</div>`;
   },
   /** card único: reajuste / repactuação / revisão / reequilíbrio */
+  /* ===== FRENTES DE REAJUSTE: repactuação pela CCT (mão de obra), reajuste por índice (insumos), reequilíbrio (fato imprevisível) ===== */
+  addAno: (iso, n = 1) => { const d = new Date(iso + 'T12:00:00'); d.setFullYear(d.getFullYear() + n); return d.toISOString().slice(0, 10); },
+  SIT: { concedido: ['concedido', 'good'], 'em dia': ['em dia', 'good'], 'a pedir': ['a pedir', 'critical'], 'a confirmar': ['a confirmar', 'warning'], renunciado: ['renunciado', 'soft'], nenhum: ['nenhum', 'soft'], 'a avaliar': ['a avaliar', 'warning'], 'nao se aplica': ['não se aplica', 'soft'], 'sem cct': ['CCT não juntada', 'warning'], pedido: ['pedido', 'info'] },
+  sitN(t) { const n = norm(t || ''); if (!n || /^nao identificad/.test(n)) return ''; if (/nao se aplica/.test(n)) return 'nao se aplica'; if (/renunc/.test(n)) return 'renunciado'; if (/confirm/.test(n)) return 'a confirmar'; if (/a pedir/.test(n)) return 'a pedir'; if (/em dia/.test(n)) return 'em dia'; if (/conced/.test(n)) return 'concedido'; if (/pedido/.test(n)) return 'pedido'; if (/avaliar/.test(n)) return 'a avaliar'; return ''; },
+  pillF: s => { const [t, k] = AuditCons.SIT[s] || [s, 'soft']; return `<span class="pill ${k}">${esc(t)}</span>`; },
+  frentes(c) {
+    const a = c.auditoria || {}, F = a.frentes || {}, D = c.reajDecisao || {}, hoje = todayISO(), R = AuditCons.reaj(c), V = AuditCons.vig(c), iso = x => Publica.iso(x), ok = x => x && !/^n[ãa]o identificad/i.test(String(x));
+    /* repactuação pela CCT */
+    const ref = Controle.cctRef(c), K = AuditCons.cct(c), fc = F.cct || {};
+    const reg = ref.d ? (CctSec.regs(ref.d.cctInfo?.numero || ref.d.arquivo)[0] || ref.d.cctInfo?.numero || 'CCT') : (ok(a.cct?.numero) ? a.cct.numero : '');
+    const db = iso(ref.d?.cctInfo?.dataBase) || iso(fc.dataBase) || iso(a.cct?.dataBase) || '';
+    const ultC = iso(D.cct?.data) || iso(fc.ultima) || '';
+    const maoObra = (a.postos || []).length || DB.where('maoDeObra', m => m.empresaId === c.empresaId && m.contrato === c.codigo).length || /mao de obra|terceiriz|posto|motorista|limpeza|recep|portaria|vigil/.test(norm([c.objeto, a.identificacao?.objeto].join(' ')));
+    let sC = D.cct?.sit === 'incluida' ? 'concedido' : D.cct?.sit === 'a pedir' ? 'a pedir' : AuditCons.sitN(fc.situacao);
+    if (!sC) sC = !ref.d && !reg ? (maoObra ? 'sem cct' : 'nao se aplica') : K && K.pedida === 'sim' ? 'pedido' : ultC && db && ultC >= db ? 'concedido' : K && K.imp > 0 ? 'a pedir' : db && db > hoje ? 'em dia' : 'a confirmar';
+    if (!D.cct && sC === 'concedido' && db && ultC && ultC < db) sC = 'a pedir';
+    const proxC = db ? (() => { let d = db; while (d <= hoje) d = AuditCons.addAno(d); return d; })() : '';
+    const impT = K && K.imp > 0 ? ` · +${fmtMoney(K.imp)}/mês` : '';
+    const fraseC = { concedido: `${ultC ? 'em ' + fmtDate(ultC) : 'concedida'}${proxC ? ' · próxima data-base ' + fmtDate(proxC) : ''}`, 'a pedir': `pela ${reg || 'CCT'}${db ? ' (data-base ' + fmtDate(db) + ')' : ''}${impT}`, 'a confirmar': fc.duvida || `os documentos não mostram se a ${reg || 'CCT'} do ano foi aplicada`, 'em dia': proxC ? `próxima data-base ${fmtDate(proxC)}` : 'sem pendência', 'sem cct': 'juntar a convenção da categoria (aba CCTs)', pedido: 'repactuação já pedida — aguardar a resposta', renunciado: fc.detalhe || 'renunciada no aditivo', 'nao se aplica': 'contrato sem mão de obra exclusiva' }[sC] || '';
+    /* reajuste por índice */
+    const fi = F.indice || {}, ind = ok(fi.indice) ? fi.indice : (R.indice ? String(R.indice).split(/[\/·;]/)[0].trim() : 'índice');
+    const marco = iso(fi.marco) || iso(a.reajuste?.dataBase) || '', ultI = iso(D.indice?.data) || iso(fi.ultima) || (!a.frentes && R.ult ? R.ult : '');
+    const baseI = ultI || marco || (isISO(V.ini) ? V.ini : ''), proxI = baseI ? AuditCons.addAno(baseI) : '';
+    let sI = D.indice?.sit === 'concedido' ? 'concedido' : D.indice?.sit === 'a pedir' ? 'a pedir' : AuditCons.sitN(fi.situacao);
+    if (!D.indice && (!sI || sI === 'concedido' || sI === 'em dia')) sI = R.preve === 'Não' && !fi.situacao ? 'nao se aplica' : proxI && proxI <= hoje ? 'a pedir' : ultI ? 'concedido' : 'em dia';
+    const fraseI = { concedido: `${ultI ? 'em ' + fmtDate(ultI) : 'concedido'}${proxI ? ' · próximo em ' + fmtDate(proxI) : ''}`, 'em dia': proxI ? `primeiro em ${fmtDate(proxI)} (12 meses do ${marco ? 'orçamento' : 'início'})` : 'sem pendência', 'a pedir': `prazo aberto desde ${proxI ? fmtDate(proxI) : '?'} — pedir antes da próxima prorrogação`, 'a confirmar': fi.duvida || 'a confirmar nos documentos', renunciado: fi.detalhe || F.renuncia || 'renunciado no aditivo', 'nao se aplica': 'o contrato não prevê reajuste por índice' }[sI] || '';
+    /* reequilíbrio */
+    const fatos = (F.reequilibrio || []).filter(x => x && x.fato).concat((D.fatos || []).map((x, i) => ({ ...x, manual: 1, i })));
+    const sR = !fatos.length ? 'nenhum' : fatos.every(x => /conced/.test(norm(x.situacao || ''))) ? 'concedido' : fatos.some(x => /pedido/.test(norm(x.situacao || ''))) && !fatos.some(x => /avaliar/.test(norm(x.situacao || 'a avaliar'))) ? 'pedido' : 'a avaliar';
+    const fraseR = fatos.length ? `${fatos.length} fato(s): ${fatos.map(x => x.fato).join('; ')}` : 'nenhum fato apontado nos documentos';
+    return { cct: { s: sC, frase: fraseC, reg, db, ult: ultC, prox: proxC, f: fc, K, dec: D.cct }, ind: { s: sI, frase: fraseI, ind, marco, ult: ultI, prox: proxI, f: fi, dec: D.indice }, ree: { s: sR, frase: fraseR, fatos }, ren: ok(F.renuncia) ? F.renuncia : '' };
+  },
+  /** card da ficha: uma linha por frente + “Entenda →” */
+  frentesKpi(c) {
+    const X = AuditCons.frentes(c), ruim = ['a pedir'].includes(X.cct.s) || X.ind.s === 'a pedir', duv = [X.cct.s, X.ind.s, X.ree.s].some(s => ['a confirmar', 'a avaliar', 'sem cct'].includes(s));
+    const row = (t, sub, F) => `<div class="fr-row"><div class="fr-h"><span><b>${t}</b> <small class="muted">${sub}</small></span>${AuditCons.pillF(F.s)}</div><small class="${['a pedir', 'a confirmar', 'sem cct', 'a avaliar'].includes(F.s) ? 't-warn' : 'muted'}">${esc(F.frase)}</small></div>`;
+    return `<div class="kpi ac-k ac-rj ${ruim ? 'warn' : duv ? 'warn' : 'ok'}"><span class="kpi-l">${icon('chart')} Reajuste / repactuação / reequilíbrio</span>
+      ${row('CCT', 'mão de obra', X.cct)}${row(esc(X.ind.ind), 'insumos', X.ind)}${row('Reequilíbrio', 'fato imprevisível', X.ree)}
+      <button type="button" class="link small fr-ent" id="acEnt">Entenda →</button></div>`;
+  },
+  /** modal “Entenda o reajuste” */
+  entenda(e, c, volta) {
+    c = DB.get('contratos', c.id) || c;
+    const X = AuditCons.frentes(c), hoje = todayISO();
+    const tl = L => { const l = L.filter(x => x[0]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))); return l.length ? `<div class="fr-tl">${l.map(([d, t]) => `<div><b>${isISO(d) ? fmtDate(d) : esc(d)}</b> — ${esc(t)}${d > hoje ? ' <small class="muted">(futuro)</small>' : ''}</div>`).join('')}</div>` : ''; };
+    const dec = (k, F, bs) => `<div class="fr-act"><label class="small muted">data <input type="date" data-frdt="${k}" value="${esc(F.ult || (k === 'cct' ? X.ind.ult : X.cct.ult) || hoje)}"></label>${bs}${F.dec ? `<button type="button" class="link small" data-frlimpa="${k}">desfazer marcação (${esc(fmtDate(String(F.dec.em || '').slice(0, 10)))})</button>` : ''}</div>`;
+    const sec = (n, t, F, fund, linhas, sit, acoes) => `<div class="cs-box fr-sec"><div class="fr-h"><b>${n}. ${t}</b>${AuditCons.pillF(F.s)}</div><small class="muted">${esc(fund)}</small>${tl(linhas)}<div class="fr-sit">${sit}</div>${acoes || ''}</div>`;
+    const C = X.cct, I = X.ind, Rr = X.ree;
+    const sitC = `${esc(C.frase)}${C.f.detalhe ? `<br><small>${esc(C.f.detalhe)}</small>` : ''}${C.f.duvida && C.s !== 'a confirmar' ? `<br><small class="t-warn">Dúvida: ${esc(C.f.duvida)}</small>` : ''}${C.K && C.K.imp === null && C.s !== 'nao se aplica' ? '<br><small class="muted">Impacto não calculado: falta a planilha de custos do contrato.</small>' : ''}`;
+    const sitI = `${esc(I.frase)}${I.f.detalhe ? `<br><small>${esc(I.f.detalhe)}</small>` : ''}${I.f.duvida && I.s !== 'a confirmar' ? `<br><small class="t-warn">Dúvida: ${esc(I.f.duvida)}</small>` : ''}`;
+    const body = `<div class="fr-modal">
+      ${X.ren ? `<div class="notice warn">${icon('alert')}<div><b>Renúncia/preclusão:</b> ${esc(X.ren)}</div></div>` : ''}
+      ${sec(1, 'Repactuação pela CCT — mão de obra', C, [C.reg, 'Lei 14.133, art. 135 (repactuação)', C.f.ref].filter(Boolean).join(' · '), [[C.db, `data-base ${C.reg ? 'da ' + C.reg : 'da categoria'}`], [C.ult, 'repactuação concedida' + (C.dec ? ' (marcado pelo usuário)' : '')], [C.prox, 'próxima data-base']], sitC,
+        C.s === 'nao se aplica' ? '' : dec('cct', C, `<button type="button" class="btn ghost sm" data-frjunt>${icon('upload')} Juntar documento</button><button type="button" class="btn ghost sm" data-frm="cct:incluida">Marcar: já incluída</button><button type="button" class="btn ghost sm" data-frm="cct:a pedir">Marcar: a pedir</button>`))}
+      ${sec(2, `Reajuste pelo ${I.ind} — insumos`, I, [I.ind, 'Lei 14.133, art. 92, § 3º', I.marco ? 'marco: ' + fmtDate(I.marco) : '', I.f.ref].filter(Boolean).join(' · '), [[I.marco, 'marco da anualidade (orçamento estimado/proposta)'], [I.ult, 'reajuste concedido' + (I.dec ? ' (marcado pelo usuário)' : '')], [I.prox, 'próxima anualidade']], sitI,
+        I.s === 'nao se aplica' ? '' : dec('indice', I, `<button type="button" class="btn ghost sm" data-frm="indice:concedido">Marcar: concedido</button><button type="button" class="btn ghost sm" data-frm="indice:a pedir">Marcar: a pedir</button>`))}
+      ${sec(3, 'Reequilíbrio econômico-financeiro', Rr, 'Lei 14.133, art. 124, II, “d” · sem anualidade — a qualquer tempo, provando o impacto', [], Rr.fatos.length ? `<ul class="fr-fatos">${Rr.fatos.map(f => `<li>${esc(f.fato)}${f.data ? ' · ' + fmtDate(f.data) : ''}${f.situacao ? ' · ' + esc(f.situacao) : ''}${f.ref ? ` <small class="muted">(${esc(f.ref)})</small>` : ''}${f.manual ? ` <button type="button" class="link small" data-frdel="${f.i}">remover</button>` : ''}</li>`).join('')}</ul>` : 'Nenhum fato imprevisível apontado nos documentos (tributo novo, salário mínimo, alta extraordinária de insumo…).',
+        `<div class="fr-act"><input type="text" id="frFato" placeholder="Fato (ex.: aumento do salário mínimo em 01/2027)" style="flex:1;min-width:220px"><input type="date" id="frFatoDt"><button type="button" class="btn ghost sm" id="frFatoOk">Registrar um fato</button></div>`)}
+      <p class="muted small">Situação montada pelo app com a leitura da IA${c.auditoria?.frentes ? '' : ' (análise anterior às frentes — use “Analisar de novo” para a IA separar CCT, índice e reequilíbrio)'}. A marcação do usuário prevalece. Conferir antes de usar no relatório.</p></div>`;
+    const m = UI.modal({ title: `Entenda o reajuste — ${c.codigo}`, sub: esc([c.numero && 'Contrato ' + c.numero, tomadorBase(c)].filter(Boolean).join(' · ')), wide: true, body, foot: `<span class="sp"></span><button class="btn ghost" id="frVolta">← Voltar à ficha</button>` });
+    const salvar = async D => { const cur = DB.get('contratos', c.id) || c; await DB.save('contratos', { ...cur, reajDecisao: D }); AuditCons.entenda(e, DB.get('contratos', c.id), volta); };
+    const D0 = () => JSON.parse(JSON.stringify((DB.get('contratos', c.id) || c).reajDecisao || {}));
+    $$('[data-frm]', m).forEach(b => b.onclick = () => { const [k, sit] = b.dataset.frm.split(':'), dt = $(`[data-frdt="${k}"]`, m)?.value || ''; const D = D0(); D[k] = { sit, data: sit === 'a pedir' ? '' : dt, em: new Date().toISOString(), por: Session.user?.email || '' }; salvar(D); });
+    $$('[data-frlimpa]', m).forEach(b => b.onclick = () => { const D = D0(); delete D[b.dataset.frlimpa]; salvar(D); });
+    $$('[data-frdel]', m).forEach(b => b.onclick = () => { const D = D0(); (D.fatos || []).splice(+b.dataset.frdel, 1); salvar(D); });
+    $('#frFatoOk', m).onclick = () => { const t = $('#frFato', m).value.trim(); if (!t) return UI.toast('Descreva o fato.', 'warn'); const D = D0(); (D.fatos = D.fatos || []).push({ fato: t, data: $('#frFatoDt', m).value || '', situacao: 'a avaliar', em: new Date().toISOString(), por: Session.user?.email || '' }); salvar(D); };
+    $('[data-frjunt]', m)?.addEventListener('click', () => { UI.closeModal(); Docs.open(e); });
+    $('#frVolta', m).onclick = () => volta ? volta() : UI.closeModal();
+  },
   reajKpi(c) {
+    if (c.auditoria && !c.auditoria.manual) return AuditCons.frentesKpi(c);
     const R = AuditCons.reaj(c), dp = isISO(R.prox) ? daysUntil(R.prox) : null;
     const tom = R.preve !== 'Sim' ? '' : dp !== null && dp < 0 ? 'warn' : 'ok';
     return `<div class="kpi ac-k ac-rj ${tom}"><span class="kpi-l">${icon('chart')} Reajuste / repactuação / reequilíbrio</span>
@@ -8522,6 +8598,7 @@ const AuditCons = {
     return `${a?.alerta ? `<div class="notice bad">${icon('alert')}<div><b>Documentos inconsistentes:</b> ${esc(a.alerta)} A ficha de auditoria deste contrato pode misturar informações — corrija o vínculo e clique em “Analisar de novo”.</div></div>` : ''}<div class="ac-bar">${a ? `<span class="muted small">${icon('sparkle')} ${a.manual ? 'Quadro preenchido à mão' : 'Auditoria consultiva de ' + esc(fmtDateTime(a.em)) + ' · ' + (n => `${n.Alto} risco(s) alto, ${n.Médio} médio, ${n.Baixo} baixo`)(AuditCons.riscos(c))}</span>${a.manual ? '' : `<button type="button" class="btn ghost sm" id="acFicha">${icon('file')} Ver ficha completa</button>`}` : `<span class="muted small">${icon('sparkle')} Sem auditoria consultiva: a IA lê contrato, aditivos e apostilamentos e preenche vigência e reajuste.</span>`}<button type="button" class="btn ghost sm" id="acEdit">${icon('edit')} Corrigir</button><button type="button" class="btn ${a && !a.manual ? 'ghost' : 'primary'} sm" id="acRun">${icon('sparkle')} ${a && !a.manual ? 'Analisar de novo' : 'Auditoria consultiva (IA)'}</button></div>`;
   },
   bindCard(m, e, c, volta) {
+    $('#acEnt', m)?.addEventListener('click', () => AuditCons.entenda(e, DB.get('contratos', c.id) || c, volta));
     $$('[data-usavalor]', m).forEach(b => b.addEventListener('click', async () => { const cur = DB.get('contratos', c.id) || c, v = num(b.dataset.usavalor); if (v === null) return;
       const g = num(cur.auditoria?.valores?.global); await DB.save('contratos', { ...cur, valorMensal: v, valorAnual: g && Math.abs(g / 12 - v) / v <= .02 ? g : Math.round(v * 12 * 100) / 100, correcoes: [...(cur.correcoes || []), { campo: 'valor mensal', de: num(cur.valorMensal), para: v, manual: true, por: Session.user?.email || '', em: new Date().toISOString() }] }); UI.toast('Valor mensal atualizado pelo documento.'); volta(); }));
     $('#acRun', m)?.addEventListener('click', async ev => { const b = ev.currentTarget; b.disabled = true; b.innerHTML = `${icon('sync', 'spin')} A IA está analisando os documentos… (até 5 min)`; try { await AuditCons.analisar(e, c); UI.toast('Auditoria consultiva concluída.'); volta(); } catch (er) { UI.toast('IA: ' + er.message, 'bad', 9000); b.disabled = false; b.innerHTML = `${icon('sparkle')} Tentar de novo`; } });
@@ -8852,6 +8929,12 @@ const AuditCons = {
       <h3>Contratos críticos — o que está errado e o que fazer</h3><p class="small">Um contrato entra aqui por <b>documentos inconsistentes</b>, <b>risco alto</b> apontado pela auditoria, <b>vigência vencida</b> ou <b>vencimento em até 90 dias</b>. Cada linha diz o problema encontrado e a providência.</p>${crit.length ? tbl(['Contrato', 'Órgão / unidade', 'Problema', 'O que fazer', 'Responsável'], crit.flatMap(l => AuditCons.critItens(l).map((x, i) => [...(i ? ['', ''] : AuditCons.ctCols(l.c)), x.p, x.f, esc(x.s || '')])), 'small') + AuditCons.legHtml() : '<p>Nenhum contrato crítico identificado.</p>'}
       <h3>Oportunidades de atualização financeira</h3>${ops.length ? tbl(['Contrato', 'Órgão / unidade', 'Oportunidade', 'Fundamento'], ops, 'small') : '<p>Nenhuma identificada com os documentos disponíveis.</p>'}
       <p class="r-muted">Fatos contratuais e conclusões da auditoria estão separados em cada ficha. Informações ausentes dos documentos aparecem como “não identificado”; não se presume lucro, prejuízo ou crédito sem dados suficientes.</p></section>`);
+    // reajustes por frente (CCT, índice, reequilíbrio)
+    { const FR = L.map(l => ({ l, X: AuditCons.frentes(l.c) })), P = x => (AuditCons.SIT[x.s] || [x.s])[0] + (x.frase ? ' — ' + x.frase : '');
+      const fazer = X => [X.cct.s === 'a pedir' && 'pedir a repactuação pela CCT', X.cct.s === 'sem cct' && 'juntar a CCT da categoria', X.cct.s === 'a confirmar' && 'confirmar se a CCT do ano foi aplicada', X.ind.s === 'a pedir' && `pedir o reajuste pelo ${X.ind.ind} antes da próxima prorrogação`, X.ind.s === 'a confirmar' && 'confirmar o reajuste por índice', X.ree.s === 'a avaliar' && 'avaliar o pedido de reequilíbrio'].filter(Boolean).join('; ') || '—';
+      const pend = FR.filter(x => fazer(x.X) !== '—');
+      out.push(`<section>${H('Reajustes por contrato: CCT, índice e reequilíbrio')}<p>Repactuação pela convenção coletiva (mão de obra), reajuste por índice (insumos) e reequilíbrio econômico-financeiro (fato imprevisível), contrato a contrato. ${pend.length ? `<b>${pend.length}</b> contrato(s) com providência.` : 'Nenhuma providência pendente.'}</p>
+      ${tbl(['Contrato', 'Órgão / unidade', 'CCT (mão de obra)', 'Índice (insumos)', 'Reequilíbrio', 'O que fazer'], FR.map(({ l, X }) => [...AuditCons.ctCols(l.c), esc(P(X.cct)), esc(P(X.ind)), esc(P(X.ree)), esc(fazer(X))]), 'small')}</section>`); }
     // impacto da CCT nos custos
     const KK = L.map(l => ({ l, K: AuditCons.cct(l.c) })).filter(x => x.K);
     if (KK.length) { const tot = KK.reduce((s, x) => s + (x.K.imp || 0), 0), aPed = KK.filter(x => x.K.pedida !== 'sim' && x.K.imp > 0);
