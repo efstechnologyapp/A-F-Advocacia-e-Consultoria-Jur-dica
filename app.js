@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.51.2';
+const APP_VERSAO = '1.51.3';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.51.3', data: '03/12/2026', itens: ['Reajuste “a confirmar”: a legenda diz o processo administrativo onde confirmar (ex.: SEI nº …). No “Entenda”, botão “copiar nº e abrir” a consulta do processo (SEI-PE para órgãos estaduais de PE; nos demais, busca pelo nº e pelo órgão).'] },
   { numero: '1.51.2', data: '03/12/2026', itens: ['Frentes de reajuste: aditivo com preço novo e cláusula de renúncia às parcelas passadas conta como concedido (ou a confirmar, se não se sabe a origem do preço) — a renúncia aparece à parte, no alto do “Entenda”. Card com texto resumido; modal sem texto repetido.'] },
   { numero: '1.51.1', data: '03/12/2026', itens: ['Card de reajuste: nome do índice curto (IPCA, INPC, IGP-M…).'] },
   { numero: '1.51.0', data: '03/12/2026', itens: ['Reajuste por frente: o card da ficha mostra separadamente a repactuação pela CCT (mão de obra), o reajuste por índice (insumos) e o reequilíbrio (fato imprevisível), cada um com a situação (concedido, em dia, a pedir, a confirmar, renunciado…) e o próximo prazo. “Entenda →” abre o modal com fundamento, linha do tempo, dúvidas e ações (marcar como concedido/a pedir, registrar fato de reequilíbrio). A marcação do usuário prevalece.', 'Relatório: seção “Reajustes por contrato”. Painel: alertas de reajuste por índice a pedir, reajuste a confirmar e reequilíbrio a avaliar.'] },
@@ -8548,7 +8549,17 @@ const AuditCons = {
     const fatos = (F.reequilibrio || []).filter(x => x && x.fato).concat((D.fatos || []).map((x, i) => ({ ...x, manual: 1, i })));
     const sR = !fatos.length ? 'nenhum' : fatos.every(x => /conced/.test(norm(x.situacao || ''))) ? 'concedido' : fatos.some(x => /pedido/.test(norm(x.situacao || ''))) && !fatos.some(x => /avaliar/.test(norm(x.situacao || 'a avaliar'))) ? 'pedido' : 'a avaliar';
     const fraseR = fatos.length ? `${fatos.length} fato(s): ${fatos.map(x => x.fato).join('; ')}` : 'nenhum fato apontado nos documentos';
-    return { cct: { s: sC, frase: fraseC, reg, db, ult: ultC, prox: proxC, f: fc, K, dec: D.cct }, ind: { s: sI, frase: fraseI, ind, marco, ult: ultI, prox: proxI, f: fi, dec: D.indice }, ree: { s: sR, frase: fraseR, fatos }, ren: ok(F.renuncia) ? F.renuncia : '' };
+    const pr = F.processo || {}, procN = ok(pr.numero) ? String(pr.numero).replace(/^\s*(processo\s*)?(sei\s*)?(n[º°o.]?\s*)?/i, '').trim() : '';
+    const proc = procN ? { n: procN, sist: ok(pr.sistema) ? pr.sistema : (/^\d{10}\.\d{6}\/\d{4}-\d{2}$/.test(procN) ? 'SEI' : ''), org: ok(pr.orgao) ? pr.orgao : tomadorBase(c) } : null;
+    const conf = proc ? ` — confirmar no processo ${proc.sist ? proc.sist + ' ' : ''}nº ${proc.n}` : '';
+    const fC = sC === 'a confirmar' ? fraseC + conf : fraseC, fI = sI === 'a confirmar' ? fraseI + conf : fraseI;
+    return { proc, cct: { s: sC, frase: fC, reg, db, ult: ultC, prox: proxC, f: fc, K, dec: D.cct }, ind: { s: sI, frase: fI, ind, marco, ult: ultI, prox: proxI, f: fi, dec: D.indice }, ree: { s: sR, frase: fraseR, fatos }, ren: ok(F.renuncia) ? F.renuncia : '' };
+  },
+  /** onde consultar o processo: SEI de Pernambuco (endereço que aparece nos próprios documentos); nos demais, busca pelo nº e pelo órgão */
+  procUrl(P, c) {
+    const uf = DocComum.ufContrato(c), est = !/munic|prefeit|federal|uni[ãa]o|tribunal regional|justi[çc]a federal|minist/i.test([c.tomador, P.org].join(' '));
+    if (/sei/i.test(P.sist || '') && uf === 'PE' && est) return 'https://sei.pe.gov.br/sei/';
+    return 'https://www.google.com/search?q=' + encodeURIComponent(`consulta pública processo ${P.sist || ''} "${P.n}" ${P.org || ''}`);
   },
   /** card da ficha: uma linha por frente + “Entenda →” */
   frentesKpi(c) {
@@ -8569,6 +8580,7 @@ const AuditCons = {
     const sitC = `${esc(C.frase)}${C.f.detalhe && C.f.detalhe !== C.frase ? `<br><small>${esc(C.f.detalhe)}</small>` : ''}${C.f.duvida && C.s !== 'a confirmar' ? `<br><small class="t-warn">Dúvida: ${esc(C.f.duvida)}</small>` : ''}${C.K && C.K.imp === null && C.s !== 'nao se aplica' ? '<br><small class="muted">Impacto não calculado: falta a planilha de custos do contrato.</small>' : ''}`;
     const sitI = `${esc(I.frase)}${I.f.detalhe && I.f.detalhe !== I.frase ? `<br><small>${esc(I.f.detalhe)}</small>` : ''}${I.f.duvida && I.s !== 'a confirmar' ? `<br><small class="t-warn">Dúvida: ${esc(I.f.duvida)}</small>` : ''}`;
     const body = `<div class="fr-modal">
+      ${X.proc ? `<div class="cs-box fr-proc"><span>${icon('file')} Processo ${esc(X.proc.sist || 'administrativo')} nº <b>${esc(X.proc.n)}</b>${X.proc.org ? ` <small class="muted">· ${esc(X.proc.org)}</small>` : ''}</span><button type="button" class="btn ghost sm" id="frProc">${icon('copy')} copiar nº e abrir ${esc(X.proc.sist || 'a consulta')}</button><small class="muted" style="flex-basis:100%">Na consulta, procure o despacho ou o pedido que fundamentou o preço do aditivo e junte o PDF no contrato. Documentos restritos só abrem para quem tem acesso ao processo.</small></div>` : ''}
       ${X.ren ? `<div class="notice warn">${icon('alert')}<div><b>Renúncia/preclusão:</b> ${esc(X.ren)}</div></div>` : ''}
       ${sec(1, 'Repactuação pela CCT — mão de obra', C, [C.reg, 'Lei 14.133, art. 135 (repactuação)', C.f.ref].filter(Boolean).join(' · '), [[C.db, `data-base ${C.reg ? 'da ' + C.reg : 'da categoria'}`], [C.ult, (C.s === 'a confirmar' ? 'preço novo (origem a confirmar)' : 'repactuação concedida') + (C.dec ? ' (marcado pelo usuário)' : '')], [C.prox, 'próxima data-base']], sitC,
         C.s === 'nao se aplica' ? '' : dec('cct', C, `<button type="button" class="btn ghost sm" data-frjunt>${icon('upload')} Juntar documento</button><button type="button" class="btn ghost sm" data-frm="cct:incluida">Marcar: já incluída</button><button type="button" class="btn ghost sm" data-frm="cct:a pedir">Marcar: a pedir</button>`))}
@@ -8585,6 +8597,7 @@ const AuditCons = {
     $$('[data-frdel]', m).forEach(b => b.onclick = () => { const D = D0(); (D.fatos || []).splice(+b.dataset.frdel, 1); salvar(D); });
     $('#frFatoOk', m).onclick = () => { const t = $('#frFato', m).value.trim(); if (!t) return UI.toast('Descreva o fato.', 'warn'); const D = D0(); (D.fatos = D.fatos || []).push({ fato: t, data: $('#frFatoDt', m).value || '', situacao: 'a avaliar', em: new Date().toISOString(), por: Session.user?.email || '' }); salvar(D); };
     $('[data-frjunt]', m)?.addEventListener('click', () => { UI.closeModal(); Docs.open(e); });
+    $('#frProc', m)?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(X.proc.n); } catch (_) {} UI.toast('Nº do processo copiado — cole na pesquisa.'); window.open(AuditCons.procUrl(X.proc, c), '_blank', 'noopener'); });
     $('#frVolta', m).onclick = () => volta ? volta() : UI.closeModal();
   },
   reajKpi(c) {
