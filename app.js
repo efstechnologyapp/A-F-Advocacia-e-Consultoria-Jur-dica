@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.51.5';
+const APP_VERSAO = '1.52.0';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.52.0', data: '03/12/2026', itens: ['Auditoria mais rápida e certeira: triagem dos documentos antes da IA — vão o contrato, a planilha/pedido de repactuação mais recente e os aditivos/apostilamentos de prazo, valor e reajuste (mais recentes primeiro); ficam de fora dotação/empenho, troca de gestor/fiscal, garantia, edital/TR/ata, planilhas antigas e documentos de outro contrato (com aviso). O painel mostra quantos foram lidos e quantos ficaram de fora.', 'Releitura só da parte financeira quando o contrato já tem obrigações salvas (vigência, valores, reajustes, CCT, postos); IA com raciocínio limitado para responder antes do tempo do servidor; aviso de PDF muito grande (digitalizado com anexos).'] },
   { numero: '1.51.5', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita outra convenção vigente já vinculada a ele não é mais sugerido para uma segunda convenção que cubra a mesma função (ex.: motoristas citam a PE000080 e não são marcados na CCT de terceirização); fica desmarcado com o motivo, para conferir.'] },
   { numero: '1.51.4', data: '03/12/2026', itens: ['Abrangência da CCT: “Desenvolvimento Regional” no nome da secretaria não é mais tomado como unidade do interior (a regra da capital vale).'] },
   { numero: '1.51.3', data: '03/12/2026', itens: ['Reajuste “a confirmar”: a legenda diz o processo administrativo onde confirmar (ex.: SEI nº …). No “Entenda”, botão “copiar nº e abrir” a consulta do processo (SEI-PE para órgãos estaduais de PE; nos demais, busca pelo nº e pelo órgão).'] },
@@ -8097,6 +8098,44 @@ const CliDocs = {
 const AuditCons = {
   ITENS: [['reajuste', 'Reajuste'], ['repactuacao', 'Repactuação / apostilamento'], ['revisao', 'Revisão'], ['reequilibrio', 'Reequilíbrio econômico-financeiro']],
   NI: 'Não identificado',
+  /* ===== TRIAGEM DOS DOCUMENTOS DA AUDITORIA — só o que importa vai para a IA, na ordem de importância =====
+     contrato → planilha/pedido de repactuação MAIS RECENTE → aditivos e apostilamentos de prazo, valor e reajuste (mais recentes primeiro)
+     → CCT ainda não lida. Ficam de fora: dotação/empenho, troca de gestor/fiscal, garantia; edital/TR/ata (há contrato);
+     planilhas antigas já superadas; documento de OUTRO contrato; o que passar do limite de 8 por leitura. */
+  LIMITE_DOCS: 8,
+  triagem(e, c) {
+    const lidas = new Set(AuditCons.cctLidas(e, c).map(d => d.id)), hoje = todayISO(), vistos = new Set();
+    const docs = DocComum.doContrato({ ...c, empresaId: c.empresaId || e.id })
+      .filter(d => !(d.cctInfo && c.sindicato && Controle.mesmoSind(c, d.cctInfo) === false))
+      .filter(d => !(d.cctInfo && CctSec.ehCCT(d) && CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < hoje))
+      .filter(d => !lidas.has(d.id))
+      .map(d => ({ d, fileId: d.fileId || (String(d.link || '').match(/\/d\/([\w-]{20,})/) || [])[1], nome: d.arquivo || d.tipo || 'documento' }))
+      .filter(a => a.fileId && !vistos.has(a.fileId) && vistos.add(a.fileId));
+    const nA = Publica.nAno(c.numero), envia = [], fora = [], pf = (x, motivo) => fora.push({ nome: x.nome, motivo });
+    const ano = x => Math.max(0, ...((String(x.nome).replace(/\d{1,5}\s*[.\/-]\s*20\d{2}/g, ' ').match(/\b20\d{2}\b/g) || []).map(Number))), /* ano do nome, sem o do nº do contrato */ ord = x => +((String(x.nome).match(/(\d{1,2})\s*[º°ªo]\s*(?:termo|aditivo|apostil)/i) || [])[1] || 0);
+    const tipo = x => {
+      const n = norm(x.nome + ' ' + (x.d.tipo || ''));
+      const m = String(x.nome).match(/contrat\w*\s*(?:n[º°o.]?\s*)?(\d{1,5})\s*[.\/-]\s*(20\d{2})/i);
+      if (m && nA && nA.a && (String(+m[1]) !== nA.n || m[2] !== nA.a)) return ['outro', `documento do contrato ${m[1]}/${m[2]} (este é o ${nA.n}/${nA.a})`];
+      if (CctSec.ehCCT(x.d)) return ['cct'];
+      if (/dotacao|orcament|empenho|gestor|fiscal do contrato|designa|garantia|seguro|apolice|certid|regularidade|procurac/.test(n)) return ['adm', 'administrativo (dotação, empenho, gestor/fiscal, garantia)'];
+      if (/aditivo|apostil|rerratific|retificac/.test(n)) return ['termo'];
+      if (/planilha|solicitac|pedido|repactuac|reequilib|composicao de custo|custos/.test(n)) return ['plan'];
+      if (/edital|termo de referencia|\btr\b|ata corporativa|ata de registro|\barpc?\b|estudo tecnico|\betp\b|mapa de preco|proposta/.test(n)) return ['licit', 'documento da licitação (o contrato já está juntado)'];
+      if (/contrat/.test(n) || /^contrato/i.test(x.d.tipo || '')) return ['ct'];
+      return ['outro2'];
+    };
+    const G = { ct: [], plan: [], termo: [], cct: [], licit: [], outro2: [] };
+    docs.forEach(x => { const [k, mot] = tipo(x); if (k === 'outro' || k === 'adm') return pf(x, mot); G[k].push(x); });
+    if (!G.ct.length) G.ct = G.licit.splice(0); else G.licit.forEach(x => pf(x, 'documento da licitação (o contrato já está juntado)'));
+    G.plan.sort((a, b) => ano(b) - ano(a) || String(b.d.createdAt || '').localeCompare(String(a.d.createdAt || '')));
+    G.plan.slice(1).forEach(x => pf(x, 'planilha/pedido anterior (vale a mais recente)'));
+    G.termo.sort((a, b) => ano(b) - ano(a) || ord(b) - ord(a));
+    const fila = [...G.ct.slice(0, 2), ...G.plan.slice(0, 1), ...G.termo, ...G.cct, ...G.outro2];
+    G.ct.slice(2).forEach(x => pf(x, 'cópia do contrato'));
+    fila.forEach(x => envia.length < AuditCons.LIMITE_DOCS ? envia.push({ fileId: x.fileId, nome: x.nome }) : pf(x, 'passou do limite de 8 documentos por leitura (os mais antigos ficam de fora)'));
+    return { envia, fora, total: docs.length };
+  },
   /** arquivos do contrato no Drive (inventário documental ligado ao contrato) */
   /** CCTs já lidas pelo app vão para a IA como resumo (pisos das funções do contrato, benefícios, vigência) em vez do PDF:
    *  a análise fica bem mais leve e não estoura o tempo do servidor quando o contrato tem várias convenções */
@@ -8629,10 +8668,14 @@ const AuditCons = {
     $('#acEdit', m)?.addEventListener('click', () => AuditCons.corrigir(e, DB.get('contratos', c.id) || c, volta));
   },
   async analisar(e, c) {
-    const arqs = AuditCons.arquivos(e, c, true), convs = AuditCons.cctResumo(e, c);
-    if (!arqs.length) throw new Error('este contrato não tem PDF no Drive — junte o contrato primeiro');
-    const ctx = { codigo: c.codigo, tomador: c.tomador, unidade: c.unidade, numero: c.numero, inicio: c.inicio, fim: c.fim, valorMensal: c.valorMensal, reajuste: c.reajuste, aditivos: c.aditivos, ...(convs.length ? { convencoesColetivasJaLidas: convs } : {}) };
-    const r = JSON.parse(JSON.stringify(await apiT('auditarContrato', { contexto: ctx, arquivos: arqs }, 340000)).replace(/ARQUIVO \d+: ?/g, ''));
+    const T = AuditCons.triagem(e, c), arqs = T.envia, convs = AuditCons.cctResumo(e, c);
+    if (!arqs.length) throw new Error(T.fora.length ? 'nenhum documento relevante para a auditoria (' + T.fora.map(x => x.motivo).filter((x, i, l) => l.indexOf(x) === i).join('; ') + ')' : 'este contrato não tem PDF no Drive — junte o contrato primeiro');
+    // já analisado (obrigações e exigências salvas): a releitura é só a parte financeira — vigência, valores, reajustes, CCT, postos
+    const ant = c.auditoria && !c.auditoria.manual ? c.auditoria : null, parte = ant && (ant.obrigacoes || []).length ? 'financeira' : 'completa';
+    const ctx = { codigo: c.codigo, tomador: c.tomador, unidade: c.unidade, numero: c.numero, inicio: c.inicio, fim: c.fim, valorMensal: c.valorMensal, reajuste: c.reajuste, aditivos: c.aditivos, ...(convs.length ? { convencoesColetivasJaLidas: convs } : {}), ...(T.fora.length ? { documentosNaoEnviados: T.fora.slice(0, 12).map(x => x.nome + ' — ' + x.motivo) } : {}) };
+    const r = JSON.parse(JSON.stringify(await apiT('auditarContrato', { contexto: ctx, arquivos: arqs, parte }, 340000)).replace(/ARQUIVO \d+: ?/g, ''));
+    if (parte === 'financeira') { if (!(r.obrigacoes || []).length) r.obrigacoes = ant.obrigacoes; if (!(r.exigenciasDocumentais || []).length && ant.exigenciasDocumentais) r.exigenciasDocumentais = ant.exigenciasDocumentais; }
+    r.triagem = { enviados: arqs.map(a => a.nome), fora: T.fora, parte };
     // mensal = anual ÷ 12 quando a IA arredondou/calculou com pequena diferença (até 2%)
     (V => { const g = num(V.global), m = num(V.mensal); if (g && m && Math.abs(g / 12 - m) / m <= .02 && Math.abs(g / 12 - m) > .01) V.mensal = Math.round(g / 12 * 100) / 100; })(r.valores || {});
     const cur = DB.get('contratos', c.id) || c;
@@ -8658,6 +8701,8 @@ const AuditCons = {
     if (lido && cad && lido !== cad) alerta.push(`Os documentos analisados são do contrato nº ${lido}, mas o cadastro é o nº ${cad}.`);
     const cf = Vinculos.conflitos(e).find(x => x.c.codigo === cur.codigo);
     if (cf) alerta.push(`Há PDFs de contratos diferentes ligados a este contrato (${[cf.proprio, ...cf.outros.map(o => o.n)].filter((x, i, l) => l.indexOf(x) === i).join(', ')}) — corrija em Conferência com a pasta.`);
+    T.fora.filter(x => /documento do contrato/.test(x.motivo)).forEach(x => alerta.push(`“${x.nome}” é ${x.motivo}: não foi lido — confira o vínculo.`));
+    (r._avisos || []).forEach(x => alerta.push(x));
     const novo = { ...cur, ...add, auditoria: { ...r, em: new Date().toISOString(), arquivos: arqs.map(a => a.nome), alerta: alerta.join(' ') } };
     if (!isISO(novo.fim)) { const f = AuditCons.fimCalc(novo); if (f) { novo.fim = f.fim; if (!isISO(novo.inicio)) novo.inicio = f.inicio; if (!novo.prazo) novo.prazo = `${f.meses} meses (término calculado: início + prazo)`; } }
     const nv = AuditCons.corrigeValor(novo) || novo, gA = num(nv.auditoria?.valores?.global), mA = num(nv.valorMensal);
@@ -8837,7 +8882,7 @@ const AuditCons = {
   },
   painelInfo(it) {
     if (it.st === 'err') return `<div class="ap-i err">Erro: ${esc(it.msg || '')}${/demorou/.test(it.msg || '') && !it.nova ? ' — vai de novo no fim' : ''}</div>`;
-    if (it.st === 'now') { let n = 0, k = 0; try { n = AuditCons.arquivos(AuditCons._run.e, it.c, true).length; k = AuditCons.cctResumo(AuditCons._run.e, it.c).length; } catch (_) {} return `<div class="ap-i">${it.nova ? 'nova tentativa — ' : ''}lendo ${n} PDF(s)${k ? ` + ${k} convenção(ões) já lida(s), em resumo` : ''}…</div>`; }
+    if (it.st === 'now') { let T = { envia: [], fora: [] }, k = 0; try { T = AuditCons.triagem(AuditCons._run.e, it.c); k = AuditCons.cctResumo(AuditCons._run.e, it.c).length; } catch (_) {} const ja = it.c.auditoria && !it.c.auditoria.manual && (it.c.auditoria.obrigacoes || []).length; return `<div class="ap-i">${it.nova ? 'nova tentativa — ' : ''}lendo ${T.envia.length} documento(s)${T.fora.length ? ` (${T.fora.length} sem relevância para a auditoria ficaram de fora)` : ''}${k ? ` + ${k} convenção(ões) já lida(s), em resumo` : ''}${ja ? ' · só a parte financeira (obrigações já salvas)' : ''}…</div>`; }
     if (it.st !== 'ok') return '';
     const c = DB.get('contratos', it.c.id) || it.c, ref = Controle.cctRef(c), K = AuditCons.cct(c), reg = ref.d ? (CctSec.regs(ref.d.cctInfo?.numero || ref.d.arquivo)[0] || ref.d.cctInfo?.numero || 'CCT') : '';
     it.ref = ref.ok; it.imp = K && K.imp > 0 && K.pedida !== 'sim' ? K.imp : 0;
