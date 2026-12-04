@@ -147,7 +147,12 @@ textarea{resize:vertical}
 .gresults a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--text)}.gresults a:hover{background:var(--ivory)}
 .gresults b{display:block;font-size:13px}.gresults small{color:var(--muted);font-size:11.5px}
 .sync{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:var(--paper);font:600 11.5px var(--sans);color:var(--muted);cursor:pointer}
-.sync.ok .ic{color:var(--good)}.sync.warn{color:var(--warning)}.sync.local .ic{color:var(--gold)}
+.sync.ok .ic{color:var(--good)}.sync.warn{color:var(--warning)}
+.dc-g{border:1px solid var(--line,#e5e2da);border-radius:8px;margin:0 0 8px;padding:0 10px}
+.dc-g>summary{cursor:pointer;font-weight:600;padding:8px 0;list-style-position:inside}
+.dc-g[open]>summary{border-bottom:1px solid var(--line,#e5e2da);margin-bottom:6px}
+.dc-g-fora>summary,.dc-g-outra>summary{color:var(--muted,#6b7280)}
+.sync.bad{color:var(--critical,#c0392b);background:color-mix(in srgb,var(--critical,#c0392b) 12%,transparent);font-weight:600}.sync.local .ic{color:var(--gold)}
 .view{padding:28px 30px 60px;max-width:1440px;width:100%;margin:0 auto}
 
 /* ---------- PÁGINAS ---------- */

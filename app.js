@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.52.1';
+const APP_VERSAO = '1.52.2';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.52.2', data: '03/12/2026', itens: ['Selo de sincronização: quando o app não consegue buscar os dados do servidor, fica vermelho (“Dados desatualizados”) até dar certo, com a hora da última atualização — toque para tentar de novo.', 'Backup diário automático dos dados (.zip) no Drive do app: ficam sempre a última e a penúltima cópia; as anteriores são apagadas em definitivo. Se a cópia nova vier com bem menos registros, nada é apagado e o app avisa.', 'Assistente da CCT — piso geral: em convenções de terceirização com piso geral da categoria, função não listada (digitador, maqueiro, zelador, lavanderia…) entra pelo piso geral, para conferir; categorias diferenciadas (motorista, vigilante, enfermagem…) não. Função listada vence o piso geral.', 'Assistente da CCT: contrato já vinculado a outra convenção vigente que cobre as mesmas funções (ex.: motoristas na PE000080) vem desmarcado, com o motivo; se esta acrescentar alguma função, continua sugerido. Nos motoristas com duas convenções possíveis, alerta da Súmula 374/TST para decisão do advogado.', 'Assistente da CCT: sem postos lidos, as funções escritas no objeto do contrato (“serviços de Maqueiro”, “categorias de Portaria, Motorista…”) são usadas; nomes como “Motorista categoria D” e “apoio administrativo” passam a casar com a função da CCT.', 'Assistente da CCT: lista em grupos (marcados · para conferir · já em outra convenção · fora), e botão para copiar os vínculos da convenção anterior da mesma base territorial (ex.: PE000113/2025 → PE000054/2026).', 'CCT de referência: contrato que cita a convenção do ano anterior e está vinculado à sucessora (mesma base territorial) passa a conferir.'] },
   { numero: '1.52.1', data: '03/12/2026', itens: ['Proteção dos dados grandes: registros longos (ex.: convenção lida, com 127 municípios) são gravados no servidor sem risco de a planilha interpretar pedaços como fórmula ou número; a leitura recupera os que já tinham sido afetados.', 'Rede de segurança: ao sincronizar, registro que o aparelho tem e o servidor não devolveu (e que ninguém excluiu) é mantido e reenviado; registros ilegíveis no servidor são avisados.'] },
   { numero: '1.52.0', data: '03/12/2026', itens: ['Auditoria mais rápida e certeira: triagem dos documentos antes da IA — vão o contrato, a planilha/pedido de repactuação mais recente e os aditivos/apostilamentos de prazo, valor e reajuste (mais recentes primeiro); ficam de fora dotação/empenho, troca de gestor/fiscal, garantia, edital/TR/ata, planilhas antigas e documentos de outro contrato (com aviso). O painel mostra quantos foram lidos e quantos ficaram de fora.', 'Releitura só da parte financeira quando o contrato já tem obrigações salvas (vigência, valores, reajustes, CCT, postos); IA com raciocínio limitado para responder antes do tempo do servidor; aviso de PDF muito grande (digitalizado com anexos).'] },
   { numero: '1.51.5', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita outra convenção vigente já vinculada a ele não é mais sugerido para uma segunda convenção que cubra a mesma função (ex.: motoristas citam a PE000080 e não são marcados na CCT de terceirização); fica desmarcado com o motivo, para conferir.'] },
@@ -382,7 +383,7 @@ const Session = {
 /* ---------- Banco de dados local + sincronização ---------- */
 const COLLS = ['clientes', 'processos', 'movimentos', 'prazos', 'empresas', 'contratos', 'obrigacoes', 'maoDeObra', 'materiais', 'financeiro', 'medicoes', 'indicadores', 'achados', 'documentos', 'aditivos', 'config', 'atendimentos', 'supervenientes', 'remessas', 'demandas'];
 const DB = {
-  data: {}, outbox: [], syncing: false, lastSync: null, rev: 0,
+  data: {}, outbox: [], syncing: false, lastSync: null, rev: 0, desatual: false, backup: null,
   /** procura um registro pelo id em todas as coleções */
   find(id) { for (const c of COLLS) { const r = this.data[c]?.get(id); if (r) return r; } return null; },
   key() { return 'db:' + (Session.mode || 'x') + ':' + (Session.user?.email || 'local'); },
@@ -402,7 +403,9 @@ const DB = {
   },
   async pull() {
     if (!Session.remote) return;
-    const d = await api('load');
+    let d; try { d = await api('load'); } catch (e) { this.desatual = true; UI.syncBadge(); throw e; }
+    this.desatual = false; this.backup = d._backup || null;
+    if (d._backup && d._backup.alerta && !this._avisouBk) { this._avisouBk = 1; setTimeout(() => UI.toast('Backup: ' + d._backup.alerta + ' Fale com o suporte.', 'bad', 15000), 3000); }
     const antes = {}; for (const c of COLLS) antes[c] = this.data[c] ? new Map(this.data[c]) : new Map(); // cópia local antes de trocar pelo servidor
     this.reset();
     for (const c of COLLS) for (const r of (d[c] || [])) this.data[c].set(r.id, r);
@@ -1200,10 +1203,12 @@ const UI = {
     const b = $('#syncBadge'); if (!b) return;
     if (!Session.remote) { b.className = 'sync local'; b.innerHTML = `${icon('layers')}<span>Modo local</span>`; b.title = 'Dados guardados apenas neste navegador'; return; }
     const pend = DB.outbox.length;
+    const ult = DB.lastSync ? 'Última atualização com o servidor: ' + fmtDateTime(DB.lastSync) : 'Ainda não atualizado com o servidor';
     if (DB.syncing) { b.className = 'sync busy'; b.innerHTML = `${icon('sync', 'spin')}<span>Sincronizando…</span>`; }
+    else if (DB.desatual) { b.className = 'sync bad'; b.innerHTML = `${icon('alert')}<span>Dados desatualizados</span>`; b.title = `Não foi possível buscar os dados do servidor: este aparelho pode estar mostrando uma cópia antiga. ${ult}. Toque para tentar de novo.`; return; }
     else if (pend) { b.className = 'sync warn'; b.innerHTML = `${icon('clock')}<span>${pend} pendente(s)</span>`; }
     else { b.className = 'sync ok'; b.innerHTML = `${icon('check')}<span>Sincronizado</span>`; }
-    b.title = DB.lastSync ? 'Última sincronização: ' + fmtDateTime(DB.lastSync) : '';
+    b.title = ult + (DB.backup && DB.backup.em ? ' · último backup: ' + fmtDateTime(DB.backup.em) : '');
   },
   /* ---------- janela modal ---------- */
   modal({ title, sub = '', body, foot = '', wide = false, onOpen }) {
@@ -4272,8 +4277,23 @@ const DocComum = {
   /** função da CCT que mais se parece com a do contrato (mais palavras em comum; com piso, em caso de empate) */
   melhor(fCCT, w) {
     let best = null, bs = 0;
-    fCCT.forEach(x => { const n = [...x.w].filter(k => w.has(k)).length; if (n < Math.min(2, x.w.size, w.size)) return; const sc = n * 10 - Math.abs(x.w.size - w.size) + (num(x.f.piso) ? 1 : 0); if (sc > bs) { bs = sc; best = x; } });
+    const cab = s => [...s][0] || '', hw = cab(w), cabOk = hw && !DocComum.GENERICAS.test(hw);
+    fCCT.forEach(x => { if (DocComum.ehPisoGeral(x.f)) return; const n = [...x.w].filter(k => w.has(k)).length;
+      // palavra principal da função igual ("Motorista categoria D" = "Motorista em Contrato de Terceirização"); "auxiliar", "agente"… sozinhas não bastam
+      const sc = n >= Math.min(2, x.w.size, w.size) ? n * 10 - Math.abs(x.w.size - w.size) + (num(x.f.piso) ? 1 : 0) : cabOk && cab(x.w) === hw ? 5 + (num(x.f.piso) ? 1 : 0) : 0;
+      if (sc > bs) { bs = sc; best = x; } });
     return best;
+  },
+  /** palavras que, sozinhas, não identificam a função */
+  GENERICAS: /^(auxiliar|agente|tecnico|operador|encarregado|supervisor|coordenador|ajudante|oficial|inspetor|monitor|orientador|assistente|analista|piso|apoio|profissional|trabalhador|empregado|prestacao|servicos?)$/,
+  /** funções de categoria diferenciada: costumam ter convenção própria — o piso geral da terceirização não as cobre sozinho */
+  DIFER: /\b(motorista|condutor|vigilan|seguranca patrimonial|enfermag|enfermeir|tecnico (de|em) seguranca|professor|docente|medic[oa]|psicolog|assistente social|advogad|contador|engenheir|farmaceut|nutricionist|jornalist|radiolog|fisioterap|odontolog|dentista|bombeiro civil|aeronaut|maritim)/,
+  ehPisoGeral: f => /piso\s+(geral|da\s+categoria|normativo)|categoria\s*\(?geral|piso\s+salarial\s+(geral|da\s+categoria)/i.test(f && f.funcao || ''),
+  /** piso geral da categoria: só em convenções amplas (terceirização / locação de mão de obra) com piso geral explícito */
+  pisoGeral(info) {
+    if (!info) return null; const cat = norm([info.categoria, info.sindicatoLaboral].filter(Boolean).join(' '));
+    if (!/terceiriz|terc\b|locacao de mao de obra|loc\.? (de )?m\.? ?obra|prestacao de servicos/.test(cat)) return null;
+    return DocComum.funcoesDe(info).find(f => DocComum.ehPisoGeral(f) && num(f.piso)) || null;
   },
   /** todas as funções da CCT: as da lista com piso + as citadas só dentro das atividades */
   funcoesDe(info) {
@@ -4306,10 +4326,33 @@ const DocComum = {
   /** sinônimos de funções (para casar a função do contrato com a da CCT) */
   _fn(t) {
     let x = norm(t).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-    x = x.replace(/\b(posto|servico)s? de portaria\b/g, 'porteiro').replace(/\bportaria\b/g, 'porteiro').replace(/\bposto de recepcao\b/g, 'recepcionista').replace(/\basg\b/g, 'auxiliar servicos gerais').replace(/\bservente\b/g, 'auxiliar servicos gerais limpeza').replace(/\bauxiliar de limpeza\b/g, 'auxiliar servicos gerais limpeza');
+    x = x.replace(/\b(posto|servico)s? de portaria\b/g, 'porteiro').replace(/\bportaria\b/g, 'porteiro').replace(/\bposto de recepcao\b/g, 'recepcionista').replace(/\basg\b/g, 'auxiliar servicos gerais').replace(/\bservente\b/g, 'auxiliar servicos gerais limpeza').replace(/\bauxiliar de limpeza\b/g, 'auxiliar servicos gerais limpeza').replace(/\badministrad[oa]s?\b/g, 'administrativo').replace(/\bapoio administrativo\b/g, 'auxiliar administrativo').replace(/\bcondutor\b/g, 'motorista');
     return new Set(x.split(' ').filter(w => w.length > 3 && !/^(com|sem|para|horas|semanais|diurno|noturno|insalubridade|segunda|domingo|inclusive|feriados|de|das|dos)$/.test(w)));
   },
-  /** a CCT cobre este contrato? { ok: true|false|null, motivo, cobertas, fora } */
+  /** outra convenção vigente já vinculada ao contrato que cobre as mesmas funções: { reg, comuns, extra, s374 } ou null.
+   *  Função listada vence o piso geral: o que esta cobre só pelo piso geral não conta como acréscimo sobre uma função listada na outra. */
+  outraCCT(c, d, info, cb) {
+    const hoje = todayISO(), N = l => (l || []).map(x => norm(x));
+    for (const o of DocComum.doContrato(c).filter(x => x.id !== d.id && x.cctInfo && x.cctInfo.ehCCT !== false && !(CctSec.fim(x.cctInfo) && CctSec.fim(x.cctInfo) < hoje))) {
+      const co = DocComum.cobre(o.cctInfo, c); if (co.ok !== true) continue;
+      const L2 = N(co.cobertas), G2 = N(co.geral), L1 = cb.cobertas || [], G1 = cb.geral || [];
+      // acrescenta: função listada aqui que lá não é coberta ou só entra pelo piso geral; ou piso geral aqui para função que lá não é coberta
+      const extra = [...new Set(L1.filter(p => !L2.includes(norm(p))).concat(G1.filter(p => !L2.includes(norm(p)) && !G2.includes(norm(p)))))];
+      const reg = CctSec.regs(o.cctInfo.numero || o.arquivo)[0] || o.cctInfo.numero || 'outra CCT';
+      const cita = CctSec.regs([c.cct, c.controle?.cctVigente, c.auditoria?.cct?.numero].filter(Boolean).join(' ')).includes(reg);
+      if (extra.length) return { reg, comuns: [], extra, s374: false, cita };
+      const comuns = L1.concat(G1);
+      return { reg, comuns, extra: [], cita, s374: !cita && (comuns.concat(co.cobertas || []).some(p => /motorista|condutor/.test(norm(p))) || /motorista/.test(norm([c.objeto, c.auditoria?.identificacao?.objeto].join(' ')))) };
+    }
+    return null;
+  },
+  /** a função escrita no objeto: "Prestação de serviços de Maqueiros, com…" → "maqueiros" */
+  fnObjeto(obj) {
+    const t = norm(obj || ''), m = t.match(/(?:servicos?\s+(?:continuados?\s+)?(?:terceirizados?\s+)?(?:de\s+terceirizacao\s+)?(?:de|da|do|das|dos)|categorias?\s+(?:de|da|do))\s+(.{4,160}?)(?=\s*(?:;|\.|\bcom\b|\bvisando\b|\bpara\b|\bem\s+\d|\bem\s+atendimento\b|\bno\b|\bna\b|\bnos\b|\bnas\b|\bque\b|\bpor\b|\bincluindo\b|\bconforme\b|\bdestinad|$))/);
+    if (!m) return [];
+    return [...new Set(m[1].split(/\s*,\s*|\s+e\s+/).map(x => x.replace(/^(e|de|da|do)\s+/, '').trim()).filter(x => x.length > 3 && !/^(limpeza|conservacao|asseio|natureza|mao de obra|terceiriz|apoio operacional|empresa|especializad|todos?|fornecimento)/.test(x)))].slice(0, 8);
+  },
+  /** a CCT cobre este contrato? { ok: true|false|null, motivo, cobertas, fora, geral, porGeral } */
   cobre(info, c) {
     if (!info) return { ok: null, motivo: '' };
     let pre = ''; const P = o => pre ? { ...o, motivo: pre + o.motivo } : o;
@@ -4354,20 +4397,31 @@ const DocComum = {
     }
     const fCCT = DocComum.funcoesDe(info).map(f => ({ f, w: DocComum._fn(f.funcao) }));
     const postos = (a.postos || []).map(p => p.funcao).concat(DB.where('maoDeObra', m => m.empresaId === c.empresaId && m.contrato === c.codigo && !m.competencia).map(m => m.posto)).filter(Boolean);
-    const cobertas = [], fora = [];
-    [...new Set(postos)].forEach(p => { const w = DocComum._fn(p); const hit = DocComum.melhor(fCCT, w); (hit ? cobertas : fora).push(p); });
+    const cobertas = [], fora = [], geral = [], difer = [], PG = DocComum.pisoGeral(info);
+    // sem postos lidos: as funções escritas no objeto ("serviços de Maqueiro", "categorias de Portaria, Motorista…") fazem o papel dos postos
+    const objT = [c.objeto, a.identificacao?.objeto].filter(Boolean).join(' '), pelaObj = !postos.length ? DocComum.fnObjeto(objT) : [];
+    if (pelaObj.length) postos.push(...pelaObj);
+    const sufObj = pelaObj.length ? ' — pelo objeto do contrato (postos ainda não lidos)' : '';
+    // função listada vence o piso geral; não listada entra pelo piso geral (salvo categoria diferenciada)
+    [...new Set(postos)].forEach(p => { const w = DocComum._fn(p); const hit = DocComum.melhor(fCCT, w); if (hit) cobertas.push(p); else if (PG && !DocComum.DIFER.test(norm(p))) geral.push(p); else { fora.push(p); if (PG) difer.push(p); } });
+    const pgTxt = l => `função não listada na CCT — vale o piso geral da categoria (${fmtMoney(PG.piso)}): ${l.slice(0, 2).join(', ')}${l.length > 2 ? '…' : ''}; confira`;
     const kw = (info.palavrasChave || []).concat(info.categoria || '', (info.atividades || []).map(x => x.atividade)).map(norm).join(' ');
     const obj = norm([c.objeto, a.identificacao?.objeto, c.unidade].filter(Boolean).join(' '));
     const objOk = ['limpeza', 'conservacao', 'asseio', 'higieniza', 'portaria', 'vigilancia', 'recepcao', 'copeira', 'jardinagem', 'manutencao'].some(k => kw.includes(k) && obj.includes(k));
     const pisoDe = p => { const w = DocComum._fn(p), h = DocComum.melhor(fCCT, w); return h && num(h.f.piso) ? ` (${h.f.funcao}: piso ${fmtMoney(h.f.piso)})` : ''; };
-    if (cobertas.length) return P({ ok: true, motivo: `funções cobertas: ${cobertas.slice(0, 3).map(p => p + pisoDe(p)).join('; ')}${cobertas.length > 3 ? '…' : ''}${fora.length ? ` · fora da CCT: ${fora.slice(0, 2).join(', ')}` : ''}`, cobertas, fora });
-    if (postos.length) return P({ ok: false, motivo: `nenhuma função do contrato consta na CCT (${postos.slice(0, 2).join(', ')})`, cobertas, fora });
+    if (cobertas.length) return P({ ok: true, motivo: `funções cobertas: ${cobertas.slice(0, 3).map(p => p + pisoDe(p)).join('; ')}${cobertas.length > 3 ? '…' : ''}${geral.length ? ' · ' + pgTxt(geral) : ''}${fora.length ? ` · fora da CCT: ${fora.slice(0, 2).join(', ')}` : ''}${sufObj}`, cobertas, fora, geral });
+    if (geral.length) return P({ ok: true, motivo: pgTxt(geral) + (fora.length ? ` · fora da CCT: ${fora.slice(0, 2).join(', ')}` : '') + sufObj, cobertas, fora, geral, porGeral: true });
+    if (difer.length) return P({ ok: null, motivo: `categoria diferenciada (${difer.slice(0, 2).join(', ')}) — costuma ter convenção própria; confira${sufObj}`, cobertas, fora, geral });
+    if (pelaObj.length && !PG) { /* funções do objeto fora desta CCT: ainda tenta pela atividade/categoria abaixo */ }
+    else if (postos.length && !pelaObj.length) return P({ ok: false, motivo: `nenhuma função do contrato consta na CCT (${postos.slice(0, 2).join(', ')})`, cobertas, fora });
     // sem postos lidos: a função da CCT escrita no objeto do contrato ("serviços de motorista" → Motorista)
-    const fobj = fCCT.find(x => x.w.size && [...x.w].every(w => new RegExp('\\b' + w).test(obj)));
+    const fobj = fCCT.find(x => !DocComum.ehPisoGeral(x.f) && x.w.size && [...x.w].every(w => new RegExp('\\b' + w).test(obj)));
     if (fobj) return P({ ok: true, motivo: `objeto do contrato cita a função “${fobj.f.funcao}” da CCT${num(fobj.f.piso) ? ' (piso ' + fmtMoney(fobj.f.piso) + ')' : ''} — postos ainda não lidos`, cobertas, fora });
-    const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4 && !/^(terceiriz|servic|prestac|empresa|atividad|geral|gerais|outros|demais|forneci|contrat|locacao|mao|obra|publica|privad)/.test(w)); /* palavras genéricas (terceirização de serviços) não identificam a atividade */ return n.some(w => obj.includes(w.slice(0, 6))); });
+    const atv = (info.atividades || []).find(x => { const n = norm(x.atividade).split(/[^a-z]+/).filter(w => w.length > 4 && !/^(terceiriz|servic|prestac|empresa|atividad|geral|gerais|outros|demais|forneci|contrat|locacao|mao|obra|publica|privad|municip|estadua|federa)/.test(w)); /* palavras genéricas (terceirização de serviços) não identificam a atividade */ return n.some(w => obj.includes(w.slice(0, 6))); });
     if (atv) return P({ ok: true, motivo: `objeto do contrato é da atividade “${atv.atividade}” da CCT (postos ainda não lidos)`, cobertas, fora });
-    return P(objOk ? { ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora } : { ok: null, motivo: obj ? 'postos ainda não lidos e o objeto não cita função desta CCT' : 'sem postos nem objeto para conferir', cobertas, fora });
+    if (objOk) return P({ ok: true, motivo: 'objeto do contrato é da categoria da CCT (postos ainda não lidos)', cobertas, fora });
+    if (pelaObj.length) return P({ ok: false, motivo: `as funções do objeto do contrato (${pelaObj.slice(0, 3).join(', ')}) não constam nesta CCT — postos ainda não lidos; confira`, cobertas, fora });
+    return P({ ok: null, motivo: obj ? 'postos ainda não lidos e o objeto não cita função desta CCT' : 'sem postos nem objeto para conferir', cobertas, fora });
   },
   abrir(e, d, volta) {
     const cs = empRecs('contratos', e.id).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
@@ -4457,14 +4511,22 @@ const DocComum = {
       const av = Object.fromEntries(cs.map(c => { const fp = foraPer(c); if (fp) return [c.codigo, { ok: false, motivo: fp, cobertas: [], fora: [] }]; const cb = DocComum.cobre(info, c);
         // o próprio contrato (proposta, aditivo, apostilamento) cita esta convenção: é dela, mesmo sem a cidade no cadastro
         // o contrato cita OUTRA convenção vigente já vinculada a ele (ex.: motoristas → PE000080): esta não é sugerida sozinha
-        if (cb.ok === true && !citaW(c)) { const outras = CctSec.regs([c.cct, c.controle?.cctVigente, c.sindicato, c.auditoria?.cct?.numero].filter(Boolean).join(' ')).filter(r => r !== regW), lig = DocComum.doContrato(c).filter(d => d.id !== W.d.id && d.cctInfo && !(CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < todayISO())).map(d => CctSec.regs(d.cctInfo.numero || d.arquivo)[0]).filter(r => outras.includes(r));
-          if (lig.length) return [c.codigo, { ...cb, ok: null, motivo: `o contrato cita a ${lig[0]}, já vinculada a ele — esta só se também valer para outras funções; confira · ${cb.motivo}` }]; }
+        // já vinculado a OUTRA convenção vigente que cobre as mesmas funções (ex.: motoristas → PE000080): esta só entra se acrescentar função
+        if (cb.ok === true && !citaW(c)) { const out = DocComum.outraCCT(c, W.d, info, cb);
+          if (out) return [c.codigo, out.extra.length ? { ...cb, motivo: `${cb.motivo} · também vinculado à ${out.reg}; esta acrescenta: ${out.extra.slice(0, 3).join(', ')}` } : { ...cb, ok: null, outra: out.reg, citaOutra: out.cita, motivo: `já vinculado à ${out.reg}${out.cita ? ' (citada pelo contrato)' : ''}, que cobre ${out.comuns.slice(0, 2).join(', ') || 'as funções dele'} — esta só se valer para outras funções${out.s374 ? ' · ⚖ motorista com duas convenções possíveis: pela Súmula 374/TST, a de categoria diferenciada só obriga a empresa se o sindicato patronal dela a assinou — decisão do advogado' : ''}` }]; }
         return [c.codigo, citaW(c) && cb.ok !== true ? { ...cb, ok: true, motivo: `o contrato cita esta convenção (${regW})${cb.motivo && cb.ok === false ? ' — atenção: ' + cb.motivo : ''}` } : citaW(c) ? { ...cb, motivo: cb.motivo + ` · o contrato cita esta convenção (${regW})` } : cb]; }));
       if (!W.sel) { const v = W.d.valePara; W.sel = v && v.tipo === 'lista' && !DocComum._sug?.[W.d.id] ? v.contratos.slice() : cs.filter(c => av[c.codigo].ok === true).map(c => c.codigo); }
       const ordem = cs.slice().sort((a, b) => (av[b.codigo].ok === true) - (av[a.codigo].ok === true) || (av[b.codigo].ok === null) - (av[a.codigo].ok === null));
-      const naoBate = W.sel.filter(cod => av[cod] && av[cod].ok === false), novos = W.d.valePara?.tipo === 'lista' ? cs.filter(c => av[c.codigo].ok === true && !W.sel.includes(c.codigo)).map(c => c.codigo) : [];
-      body = `${novos.length ? `<div class="notice soft">${icon('sparkle')}<div><b>${novos.length} contrato(s) batem com a CCT e não estão vinculados</b> (regras novas do app ou contratos novos): ${esc(novos.join(', '))}. <button type="button" class="btn ghost sm" id="wzNov">Marcar esses</button></div></div>` : ''}${naoBate.length ? `<div class="notice warn">${icon('alert')}<div><b>${naoBate.length} contrato(s) marcados antes não batem com a CCT:</b> ${esc(naoBate.join(', '))}. <button type="button" class="btn ghost sm" id="wzDes">Desmarcar esses</button></div></div>` : ''}<p class="muted small" style="margin-top:0">O app marcou os contratos da categoria e da base territorial da convenção. Confira — o motivo está embaixo de cada um.</p>
-        <div class="dc-l dc-l1" id="wzL">${ordem.map(c => { const x = av[c.codigo]; return `<label class="chk"><input type="checkbox" value="${esc(c.codigo)}" ${W.sel.includes(c.codigo) ? 'checked' : ''}> <span><b>${esc(c.codigo)}</b> ${esc(c.numero || '')} <small class="muted">${esc(tomadorBase(c))}${c.unidade ? ' · ' + esc(c.unidade) : ''}</small>${x.motivo ? `<br><small class="${x.ok === true ? 't-ok' : x.ok === false ? 't-warn' : 'muted'}">${x.ok === true ? '✓' : x.ok === false ? '✗' : '?'} ${esc(x.motivo)}</small>` : ''}</span></label>`; }).join('')}</div>`;
+      const naoBate = W.sel.filter(cod => av[cod] && (av[cod].ok === false || av[cod].citaOutra)); W._naoBate = naoBate; const novos = W.d.valePara?.tipo === 'lista' ? cs.filter(c => av[c.codigo].ok === true && !W.sel.includes(c.codigo)).map(c => c.codigo) : [];
+      // CCT sucessora (mesma base territorial, a anterior já vencida): oferece copiar os vínculos dela, filtrados pelas regras
+      const pred = empRecs('documentos', e.id).filter(CctSec.ehCCT).filter(x => x.id !== W.d.id && x.cctInfo && x.valePara?.tipo === 'lista' && (x.valePara.contratos || []).length && CctSec.sucessora(x.cctInfo, info)).sort((a, b) => String(CctSec.fim(b.cctInfo)).localeCompare(String(CctSec.fim(a.cctInfo))))[0];
+      const predReg = pred ? CctSec.regs(pred.cctInfo.numero || pred.arquivo)[0] || pred.cctInfo.numero : '';
+      const predL = pred ? pred.valePara.contratos.filter(cod => av[cod] && !W.sel.includes(cod)) : [], predAdd = predL.filter(cod => av[cod].ok !== false && !av[cod].outra), predFora = predL.length - predAdd.length; W._predAdd = predAdd;
+      body = `${predAdd.length ? `<div class="notice soft">${icon('history')}<div><b>Convenção anterior desta categoria: ${esc(predReg)}</b> (mesma base territorial) — ${predAdd.length} contrato(s) dela ainda não estão marcados aqui: ${esc(predAdd.join(', '))}${predFora ? ` <small class="muted">(${predFora} outro(s) da anterior ficam de fora: fora da base, de outra convenção ou de outro período)</small>` : ''}. <button type="button" class="btn ghost sm" id="wzPred">Copiar os vínculos da anterior</button></div></div>` : ''}${novos.length ? `<div class="notice soft">${icon('sparkle')}<div><b>${novos.length} contrato(s) batem com a CCT e não estão vinculados</b> (regras novas do app ou contratos novos): ${esc(novos.join(', '))}. <button type="button" class="btn ghost sm" id="wzNov">Marcar esses</button></div></div>` : ''}${naoBate.length ? `<div class="notice warn">${icon('alert')}<div><b>${naoBate.length} contrato(s) marcados antes não batem com a CCT ou são de outra convenção que o contrato cita:</b> ${esc(naoBate.join(', '))}. <button type="button" class="btn ghost sm" id="wzDes">Desmarcar esses</button></div></div>` : ''}<p class="muted small" style="margin-top:0">O app marcou os contratos da categoria e da base territorial da convenção. Confira — o motivo está embaixo de cada um.</p>
+        <div class="dc-l dc-l1" id="wzL">${(() => { const lab = c => { const x = av[c.codigo]; return `<label class="chk"><input type="checkbox" value="${esc(c.codigo)}" ${W.sel.includes(c.codigo) ? 'checked' : ''}> <span><b>${esc(c.codigo)}</b> ${esc(c.numero || '')} <small class="muted">${esc(tomadorBase(c))}${c.unidade ? ' · ' + esc(c.unidade) : ''}</small>${x.motivo ? `<br><small class="${x.ok === true ? 't-ok' : x.ok === false ? 't-warn' : 'muted'}">${x.ok === true ? '✓' : x.ok === false ? '✗' : '?'} ${esc(x.motivo)}</small>` : ''}</span></label>`; };
+          // grupos: marcados · para conferir · já em outra CCT · fora (local/período) — o último vem fechado
+          const G = [['sel', '✓ Marcados', c => W.sel.includes(c.codigo), true], ['conf', '? Para conferir', c => !av[c.codigo].outra && av[c.codigo].ok !== false, true], ['outra', '🔗 Já em outra convenção', c => !!av[c.codigo].outra, true], ['fora', '✗ Fora (base territorial, estado, período ou função)', () => true, false]], usado = new Set();
+          return G.map(([k, t, f, aberto]) => { const l = ordem.filter(c => !usado.has(c.codigo) && f(c)); l.forEach(c => usado.add(c.codigo)); return l.length ? `<details class="dc-g dc-g-${k}" ${aberto ? 'open' : ''}><summary>${t} <span class="muted">(${l.length})</span></summary>${l.map(lab).join('')}</details>` : ''; }).join(''); })()}</div>`;
       foot = `<button class="btn ghost" id="wzBk">← Voltar</button><button class="btn primary" id="wzNx">Continuar: ver o impacto →</button>`;
     } else if (W.etapa === 3) {
       const vencW = (f => f && f < todayISO())(CctSec.fim(info)); // CCT vencida: só histórico, sem impacto
@@ -4504,7 +4566,8 @@ const DocComum = {
     $('#wzRel', m)?.addEventListener('click', () => { W.d = { ...W.d, cctInfo: null }; W.sel = null; DocComum._sug = { ...(DocComum._sug || {}), [W.d.id]: 1 }; DocComum._lerNoAssistente(e, W); });
     $('#wzStop', m)?.addEventListener('click', () => AuditCons.parar());
     $('#wzNov', m)?.addEventListener('click', () => { const ja = $$('#wzL input:checked', m).map(i => i.value); const add = $$('#wzL input', m).filter(i => !i.checked && /t-ok/.test(i.closest('label').innerHTML)).map(i => i.value); W.sel = [...new Set(ja.concat(add))]; ir(2); });
-    $('#wzDes', m)?.addEventListener('click', () => { const nb = new Set(W.sel.filter(cod => DocComum.cobre(info, cs.find(c => c.codigo === cod) || {}).ok === false)); W.sel = $$('#wzL input:checked', m).map(i => i.value).filter(v => !nb.has(v)); ir(2); });
+    $('#wzPred', m)?.addEventListener('click', () => { const ja = $$('#wzL input:checked', m).map(i => i.value); W.sel = [...new Set(ja.concat(W._predAdd || []))]; ir(2); });
+    $('#wzDes', m)?.addEventListener('click', () => { const nb = new Set(W._naoBate || []); W.sel = $$('#wzL input:checked', m).map(i => i.value).filter(v => !nb.has(v)); ir(2); });
     $('#wzPn', m)?.addEventListener('click', () => { UI.closeModal(); location.hash = `#/empresa/${e.id}/painel`; });
     $('#wzRp', m)?.addEventListener('click', () => Report.dialog(e));
     $('#wzErr', m)?.addEventListener('click', () => { UI.closeModal(); const c = cs.find(x => W.res[x.codigo]?.erro); c && Consult.contrato360(e, c); });
@@ -4693,6 +4756,9 @@ const CctSec = {
     $('#cctJunt', host).onclick = () => Docs.open(e);
     CctSec.bind(e, host);
   },
+  /** a CCT nova sucede a antiga? mesma base territorial (≥ 90% dos municípios) e a antiga termina antes da nova começar */
+  baseSim(i1, i2) { const B = i => new Set((i?.baseTerritorial || []).map(x => norm(x).replace(/\s+/g, ' ').trim()).filter(Boolean)), a = B(i1), b = B(i2); if (!a.size || !b.size) return 0; let n = 0; a.forEach(x => b.has(x) && n++); return n / (a.size + b.size - n); },
+  sucessora(velha, nova) { const fv = CctSec.fim(velha), in_ = CctSec.ini(nova) || CctSec.fim(nova); return !!(velha && nova && fv && in_ && fv < in_ && CctSec.baseSim(velha, nova) >= 0.9); },
   /** "PE000080/2026", "PE 1228/2025", "PE122/2024", "PE000707.2024" → "PE000080/2026" */
   regs(t) { return [...String(t || '').matchAll(/\b([A-Z]{2})\s*0*(\d{1,6})\s*[./-]\s*(20\d{2})\b/g)].filter(m => DocComum.UFS[m[1]]).map(m => `${m[1]}${m[2].padStart(6, '0')}/${m[3]}`); },
   ehCCT: d => !DocComum.soDoContrato(d) && ((DocComum.ehCCT(d)) || /conven[cç][aã]o coletiva|acordo coletivo/i.test(d.tipo || '') || !!d.cctInfo),
@@ -9430,7 +9496,10 @@ const Controle = {
     if (!ds.length) { const t = c.cct || c.sindicato || c.controle?.cctVigente; return { sit: 'falta', ok: false, cit, txt: cit.length ? `CCT não juntada${citou}; juntar a convenção` : t ? `CCT não juntada — o contrato cita “${String(t).slice(0, 70)}”; juntar a convenção` : 'CCT não juntada nem identificada nos documentos do contrato' }; }
     const av = ds.map(d => ({ d, f: CctSec.fim(d.cctInfo), cb: DocComum.cobre(d.cctInfo, c), reg: CctSec.regs(d.cctInfo.numero || d.arquivo)[0] || d.cctInfo.numero || 'CCT' })).sort((a, b) => String(b.f).localeCompare(String(a.f)));
     const vale = x => (!x.f || x.f >= hoje) && x.cb.ok !== false, boa = av.find(x => vale(x) && cit.includes(x.reg)) || av.find(vale); // várias vigentes: prefere a que o contrato cita
-    if (boa) { const dif = cit.length && !cit.includes(boa.reg); return { sit: dif ? 'difere' : 'ok', ok: !dif, cit, d: boa.d, txt: dif ? `o contrato cita ${cit.join(', ')}; a CCT vinculada é ${boa.reg} — confira` : `${boa.reg} — vigente${boa.f ? ' até ' + fmtDate(boa.f) : ''}; base territorial e categoria conferem${boa.cb.ok === null ? ' (abrangência a confirmar)' : ''}` }; }
+    // o contrato cita a CCT do ano anterior e a vinculada é a sucessora (mesma base territorial): confere
+    const docsE = empRecs('documentos', c.empresaId).filter(d => CctSec.ehCCT(d) && d.cctInfo), suc = boa && cit.find(r => { const v = docsE.find(d => CctSec.regs(d.cctInfo.numero || d.arquivo)[0] === r); return v && CctSec.sucessora(v.cctInfo, boa.d.cctInfo); });
+    if (boa && suc) return { sit: 'ok', ok: true, cit, d: boa.d, txt: `${boa.reg} — vigente${boa.f ? ' até ' + fmtDate(boa.f) : ''}; sucessora da ${suc}, citada no contrato; base territorial e categoria conferem${boa.cb.ok === null ? ' (abrangência a confirmar)' : ''}` };
+    if (boa) { const dif = cit.length && !cit.includes(boa.reg); return { sit: dif ? 'difere' : 'ok', ok: !dif, cit, d: boa.d, txt: dif ? `o contrato cita ${cit.join(', ')}; a CCT vinculada é ${boa.reg}${cit.every(r => +r.slice(-4) < +String(boa.reg).slice(-4)) ? (cit.some(r => docsE.some(d => CctSec.regs(d.cctInfo.numero || d.arquivo)[0] === r)) ? ' (a citada está juntada e é de outra base territorial ou categoria)' : ' (a citada é de ano anterior: junte-a para o app confirmar se a vinculada é a sucessora)') : ''} — confira` : `${boa.reg} — vigente${boa.f ? ' até ' + fmtDate(boa.f) : ''}; base territorial e categoria conferem${boa.cb.ok === null ? ' (abrangência a confirmar)' : ''}` }; }
     const x = av.find(y => y.cb.ok === false) && !av.some(y => y.cb.ok !== false) ? av.find(y => y.cb.ok === false) : av[0];
     if (x.cb.ok === false) { const terr = /base territorial|contrato em|munic/i.test(x.cb.motivo); return { sit: terr ? 'territorio' : 'categoria', ok: false, cit, d: x.d, txt: `CCT vinculada ${x.reg} fora da abrangência ${terr ? 'territorial' : 'profissional (categoria)'}: ${x.cb.motivo}${citou}; juntar a CCT própria` }; }
     return { sit: 'vencida', ok: false, cit, d: x.d, txt: `CCT vinculada vencida (${x.reg}, até ${fmtDate(x.f)}) — juntar a vigente${citou}` };
