@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.51.3';
+const APP_VERSAO = '1.51.5';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,8 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.51.5', data: '03/12/2026', itens: ['Assistente da CCT: contrato que cita outra convenção vigente já vinculada a ele não é mais sugerido para uma segunda convenção que cubra a mesma função (ex.: motoristas citam a PE000080 e não são marcados na CCT de terceirização); fica desmarcado com o motivo, para conferir.'] },
+  { numero: '1.51.4', data: '03/12/2026', itens: ['Abrangência da CCT: “Desenvolvimento Regional” no nome da secretaria não é mais tomado como unidade do interior (a regra da capital vale).'] },
   { numero: '1.51.3', data: '03/12/2026', itens: ['Reajuste “a confirmar”: a legenda diz o processo administrativo onde confirmar (ex.: SEI nº …). No “Entenda”, botão “copiar nº e abrir” a consulta do processo (SEI-PE para órgãos estaduais de PE; nos demais, busca pelo nº e pelo órgão).'] },
   { numero: '1.51.2', data: '03/12/2026', itens: ['Frentes de reajuste: aditivo com preço novo e cláusula de renúncia às parcelas passadas conta como concedido (ou a confirmar, se não se sabe a origem do preço) — a renúncia aparece à parte, no alto do “Entenda”. Card com texto resumido; modal sem texto repetido.'] },
   { numero: '1.51.1', data: '03/12/2026', itens: ['Card de reajuste: nome do índice curto (IPCA, INPC, IGP-M…).'] },
@@ -4332,7 +4334,7 @@ const DocComum = {
       const munis = [...new Set((info.baseTerritorial || []).flatMap(x => norm(x).split(/[,;/()]|\se\s|\s-\s/)).map(x => x.replace(/\b(municipios?|cidades?|de|do|da|e)\b/g, ' ').replace(/\s+/g, ' ').trim()).filter(x => x.length > 3 && !soEstado(x)))];
       if (munis.length && !munis.some(m => txtC.includes(m))) {
         // órgão estadual/federal sem município no cadastro: tem sede na capital
-        const un = norm([c.unidade, a.identificacao?.local].filter(Boolean).join(' ')), interior = /subsec|campus|regional|interior|nucleo/.test(un) && !/secao judiciaria d|sede|capital/.test(un);
+        const un = norm([c.unidade, a.identificacao?.local].filter(Boolean).join(' ')), interior = /subsec|campus|(gerencia|unidade|diretoria|coordenadoria|superintendencia|nucleo) regional|regional de [a-z]|interior|nucleo de [a-z]/.test(un) && !/secao judiciaria d|sede|capital/.test(un);
         const cap = !interior && DocComum.CAPITAIS[ufC], capOk = cap && munis.includes(norm(cap));
         if (!cap) return { ok: null, motivo: `CCT só de ${munis.slice(0, 3).join(', ')}${munis.length > 3 ? '…' : ''} — não achei esse município no cadastro deste contrato; confira`, cobertas: [], fora: [] };
         if (!capOk) return { ok: false, motivo: `sem município no cadastro — considerado ${cap} (sede), fora da base territorial da CCT; confira`, cobertas: [], fora: [] };
@@ -4443,6 +4445,9 @@ const DocComum = {
       const citaW = c => regW && CctSec.regs([c.cct, c.controle?.cctVigente, c.sindicato, c.auditoria?.cct?.numero].filter(Boolean).join(' ')).includes(regW);
       const av = Object.fromEntries(cs.map(c => { const fp = foraPer(c); if (fp) return [c.codigo, { ok: false, motivo: fp, cobertas: [], fora: [] }]; const cb = DocComum.cobre(info, c);
         // o próprio contrato (proposta, aditivo, apostilamento) cita esta convenção: é dela, mesmo sem a cidade no cadastro
+        // o contrato cita OUTRA convenção vigente já vinculada a ele (ex.: motoristas → PE000080): esta não é sugerida sozinha
+        if (cb.ok === true && !citaW(c)) { const outras = CctSec.regs([c.cct, c.controle?.cctVigente, c.sindicato, c.auditoria?.cct?.numero].filter(Boolean).join(' ')).filter(r => r !== regW), lig = DocComum.doContrato(c).filter(d => d.id !== W.d.id && d.cctInfo && !(CctSec.fim(d.cctInfo) && CctSec.fim(d.cctInfo) < todayISO())).map(d => CctSec.regs(d.cctInfo.numero || d.arquivo)[0]).filter(r => outras.includes(r));
+          if (lig.length) return [c.codigo, { ...cb, ok: null, motivo: `o contrato cita a ${lig[0]}, já vinculada a ele — esta só se também valer para outras funções; confira · ${cb.motivo}` }]; }
         return [c.codigo, citaW(c) && cb.ok !== true ? { ...cb, ok: true, motivo: `o contrato cita esta convenção (${regW})${cb.motivo && cb.ok === false ? ' — atenção: ' + cb.motivo : ''}` } : citaW(c) ? { ...cb, motivo: cb.motivo + ` · o contrato cita esta convenção (${regW})` } : cb]; }));
       if (!W.sel) { const v = W.d.valePara; W.sel = v && v.tipo === 'lista' && !DocComum._sug?.[W.d.id] ? v.contratos.slice() : cs.filter(c => av[c.codigo].ok === true).map(c => c.codigo); }
       const ordem = cs.slice().sort((a, b) => (av[b.codigo].ok === true) - (av[a.codigo].ok === true) || (av[b.codigo].ok === null) - (av[a.codigo].ok === null));
