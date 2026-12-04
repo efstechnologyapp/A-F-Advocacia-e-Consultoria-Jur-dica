@@ -16,7 +16,7 @@
    ===================================================================== */
 
 /* A configuração do login fica no arquivo config.js (veja CONFIGURAR-LOGIN.md) */
-const APP_VERSAO = '1.50.10';
+const APP_VERSAO = '1.50.11';
 /* Desenvolvimento e proteção do aplicativo */
 const DEV = { nome: 'EFS Technology', lema: 'Soluções digitais sob medida', tel: '83 9 99944-7957', wa: '5583999447957', email: 'efstechnology.app@gmail.com' };
 /** ícone da EFS Technology (o "E" de linhas de código) */
@@ -27,6 +27,7 @@ const DOMINIOS = ['efstechnologyapp.github.io', 'localhost', '127.0.0.1', '[::1]
 const dominioOk = () => { const h = location.hostname.toLowerCase(); if (!/^https?:$/.test(location.protocol)) return true; return [...DOMINIOS, ...((window.CONFIG && window.CONFIG.DOMINIOS) || [])].some(d => h === d || h.endsWith('.' + d)) || h.endsWith('.localhost'); };
 const CONFIG = Object.assign({ GOOGLE_CLIENT_ID: '', APPS_SCRIPT_URL: '' }, window.CONFIG || {}, { VERSION: APP_VERSAO });
 const VERSOES = [
+  { numero: '1.50.11', data: '03/12/2026', itens: ['Reajuste: o próximo prazo conta do último reajuste concedido (inclusive quando o aditivo só diz o mês, ex.: “setembro/2026”); a IA passa a informar a data do último reajuste.', 'Card de reajuste: texto do último reajuste sem corte no meio; data-base formatada; a CCT vinculada aparece mesmo quando a IA não a considerou.', 'Referências da IA sem o prefixo “ARQUIVO n:”.'] },
   { numero: '1.50.10', data: '03/12/2026', itens: ['“Usar o valor do documento” atualiza também o valor anual.', 'Auditoria: aditivo que trouxe novos preços unitários maiores conta como reajuste/repactuação já concedido (“Já houve: Sim”), com o aditivo e a data.'] },
   { numero: '1.50.9', data: '03/12/2026', itens: ['Auditoria: valor mensal vigente = o do último aditivo que alterou preços (ex.: prorrogação com nova tabela); quando o mensal lido difere pouco do anual ÷ 12, vale o anual ÷ 12.', 'Contratos cobrados por diária/hora/unidade não têm postos: a IA deixa de lançar a quantidade de diárias como postos.'] },
   { numero: '1.50.8', data: '03/12/2026', itens: ['Valor mensal: a correção automática pelo documento fica só para erro evidente do cadastro (vazio, total do período ou documento 3 vezes maior ou mais). Diferença menor pode ser repactuação/aditivo: fica a legenda vermelha com o botão “usar o valor do documento”. Correções automáticas anteriores que não se encaixam são desfeitas ao abrir a empresa.', 'Postos contratados: quantidade lida pela IA fora de proporção com o valor do contrato (ex.: código CBO) não é mostrada.'] },
@@ -8434,7 +8435,7 @@ const AuditCons = {
     const dc = DocComum.doContrato(c).filter(d => d.cctInfo && d.cctInfo.ehCCT !== false && DocComum.ehCCT(d)).sort((a, b) => String(b.valePara?.em || b.cctInfo.lidoEm).localeCompare(String(a.valePara?.em || a.cctInfo.lidoEm)))[0];
     const xa = c.auditoria?.cct, aiNova = xa && xa.aplicavel !== undefined && (!dc || String(c.auditoria.em || '') >= String(dc.valePara?.em || dc.cctInfo.lidoEm || ''));
     if (!aiNova && dc) return AuditCons.cctPrelim(c, dc);
-    const x = xa; if (!x || AuditCons.sn(x.aplicavel) !== 'sim') return null;
+    const x = xa; if (!x || AuditCons.sn(x.aplicavel) !== 'sim') return dc ? AuditCons.cctPrelim(c, dc) : null; // CCT vinculada pelo usuário vale mesmo se a IA não a viu
     // a IA confirmou a CCT mas não achou a planilha de custos: mantém a estimativa preliminar pelos postos
     if (dc && num(x.impactoMensal) === null && num(x.custoMensalEstimado) === null) { const P = AuditCons.cctPrelim(c, dc); if (P && P.imp !== null) return { ...P, x: { ...P.x, ...x, observacao: [x.observacao, P.x.observacao].filter(Boolean).join(' ') } }; }
     const atual = num(x.custoMensalAtual), est = num(x.custoMensalEstimado), imp = num(x.impactoMensal) ?? (atual !== null && est !== null ? est - atual : null);
@@ -8469,12 +8470,13 @@ const AuditCons = {
     const hx = xs.filter(x => AuditCons.sn(x.houve) === 'sim');
     const houve = hx.length ? 'Sim' : xs.some(x => AuditCons.sn(x.houve) === 'nao') ? 'Não' : 'Não identificado';
     const datas = []; if (isISO(R.data)) datas.push(R.data);
-    hx.forEach(x => { String(x.detalhe || '').replace(/(\d{2})\/(\d{2})\/(\d{4})/g, (m, d, mo, y) => datas.push(`${y}-${mo}-${d}`)); (String(x.detalhe || '').match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).forEach(d => datas.push(d)); });
+    const MES = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
+    hx.forEach(x => { String(x.detalhe || '').replace(/(\d{2})\/(\d{2})\/(\d{4})/g, (m, d, mo, y) => datas.push(`${y}-${mo}-${d}`)); if (!/\d{2}\/\d{2}\/\d{4}/.test(x.detalhe || '')) norm(x.detalhe || '').replace(/(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*(?:\/|de)\s*(\d{4})/g, (m, mo, y) => datas.push(`${y}-${String(MES[mo]).padStart(2, '0')}-01`)); (String(x.detalhe || '').match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).forEach(d => datas.push(d)); });
     const ult = datas.filter(isISO).sort().pop() || null;
     const ok = x => x && !/^n[ãa]o identificado$/i.test(String(x));
     let prox = isISO(R.proximo) ? R.proximo : null;
     if (!prox && preve === 'Sim') { const base = ult || (isISO(V.ini) ? V.ini : null); if (base) { const d = new Date(base + 'T12:00:00'); d.setFullYear(d.getFullYear() + 1); prox = d.toISOString().slice(0, 10); } }
-    const out = { preve, houve, ult, quando: ult ? fmtDate(ult) : hx.map(x => x.detalhe).filter(ok).join('; '), prox, indice: ok(R.indice) ? R.indice : '', dataBase: ok(R.dataBase) ? R.dataBase : '', ref: xs.map(x => x.ref).filter(Boolean)[0] || '', base: ult ? 'último reajuste' : 'início do contrato' };
+    const out = { preve, houve, ult, detalhe: hx.map(x => x.detalhe).filter(ok).join('; '), quando: ult ? fmtDate(ult) : hx.map(x => x.detalhe).filter(ok).join('; '), prox, indice: ok(R.indice) ? R.indice : '', dataBase: ok(R.dataBase) ? (isISO(R.dataBase) ? fmtDate(R.dataBase) : R.dataBase) : '', ref: xs.map(x => x.ref).filter(Boolean)[0] || '', base: ult ? 'último reajuste' : 'início do contrato' };
     return AuditCons.reajPlanilha(c, out);
   },
   /** completa o card com a planilha de controle (repactuação por CCT/ano) quando a IA não identificou */
@@ -8510,7 +8512,7 @@ const AuditCons = {
     const tom = R.preve !== 'Sim' ? '' : dp !== null && dp < 0 ? 'warn' : 'ok';
     return `<div class="kpi ac-k ac-rj ${tom}"><span class="kpi-l">${icon('chart')} Reajuste / repactuação / reequilíbrio</span>
       <div class="ac-row"><span>Previsto no contrato</span>${AuditCons.pillSN(R.preve)}</div>
-      <div class="ac-row"><span>Já houve</span>${AuditCons.pillSN(R.houve)}${R.quando ? `<small>${esc(String(R.quando).slice(0, 90))}</small>` : ''}</div>${R.nota ? `<small class="fonte">(${esc(R.nota)})</small>` : ''}
+      <div class="ac-row"><span>Já houve</span>${AuditCons.pillSN(R.houve)}${R.quando ? `<small title="${esc(R.detalhe || R.quando)}">${esc((t => t.length > 150 ? t.slice(0, 148) + '…' : t)(String(R.detalhe || R.quando)))}</small>` : ''}</div>${R.nota ? `<small class="fonte">(${esc(R.nota)})</small>` : ''}
       ${R.preve === 'Sim' ? `<div class="ac-prox"><small>Próximo reajuste</small><b>${R.prox ? fmtDate(R.prox) : 'data não identificada'}</b>${dp !== null ? `<small class="${dp < 0 ? 't-warn' : ''}">${dp < 0 ? `prazo aberto há ${-dp} dias — pedir` : `em ${dp} dias`} · 12 meses do ${R.base}</small>` : ''}</div>` : ''}
       ${R.indice || R.dataBase ? `<small class="muted">${esc([R.indice, R.dataBase && 'data-base ' + R.dataBase].filter(Boolean).join(' · '))}</small>` : ''}${(K => K ? `<div class="ac-cct"><small>${esc(AuditCons.cctTxt(K, c))}</small>${K.imp !== null ? `<b>${K.imp >= 0 ? '+' : ''}${esc(fmtMoney(K.imp))}/mês${K.pct !== null ? ` (${K.pct.toFixed(1).replace('.', ',')}%)` : ''}</b>${K.prelim ? '<small class="muted">estimativa preliminar — a auditoria refina</small>' : ''}<small class="${K.pedida === 'sim' ? '' : 't-warn'}">${K.pedida === 'sim' ? 'repactuação já pedida' : 'repactuação pela CCT a pedir'}</small>` : '<small class="muted">impacto não calculado (falta a planilha de custos)</small>'}</div>` : '')(AuditCons.cct(c))}</div>`;
   },
@@ -8530,7 +8532,7 @@ const AuditCons = {
     const arqs = AuditCons.arquivos(e, c, true), convs = AuditCons.cctResumo(e, c);
     if (!arqs.length) throw new Error('este contrato não tem PDF no Drive — junte o contrato primeiro');
     const ctx = { codigo: c.codigo, tomador: c.tomador, unidade: c.unidade, numero: c.numero, inicio: c.inicio, fim: c.fim, valorMensal: c.valorMensal, reajuste: c.reajuste, aditivos: c.aditivos, ...(convs.length ? { convencoesColetivasJaLidas: convs } : {}) };
-    const r = await apiT('auditarContrato', { contexto: ctx, arquivos: arqs }, 340000);
+    const r = JSON.parse(JSON.stringify(await apiT('auditarContrato', { contexto: ctx, arquivos: arqs }, 340000)).replace(/ARQUIVO \d+: ?/g, ''));
     // mensal = anual ÷ 12 quando a IA arredondou/calculou com pequena diferença (até 2%)
     (V => { const g = num(V.global), m = num(V.mensal); if (g && m && Math.abs(g / 12 - m) / m <= .02 && Math.abs(g / 12 - m) > .01) V.mensal = Math.round(g / 12 * 100) / 100; })(r.valores || {});
     const cur = DB.get('contratos', c.id) || c;
